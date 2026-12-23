@@ -1007,7 +1007,70 @@ button, input, select, textarea {
   overflow: hidden;
 }
 
-#chat.is-empty {
+.topbar-surface-slot,
+#header a2ui-surface,
+local-a2ui-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  width: 100%;
+  flex-direction: row;
+}
+
+.sidebar-a2ui-mount {
+  flex: 1 1 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-a2ui-mount.is-workspace-mode {
+  overflow-y: auto;
+  padding: 12px;
+}
+
+#models a2ui-surface,
+#models > a2ui-surface > a2ui-basic-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-block-size: 0;
+  height: 100%;
+  gap: 0;
+}
+
+local-a2ui-chat-history {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+local-a2ui-sidebar-footer,
+local-a2ui-chat-composer {
+  display: block;
+  flex: 0 0 auto;
+}
+
+local-a2ui-chat-empty {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-block-size: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+local-a2ui-chat-empty[hidden] {
+  display: none !important;
+}
+
+#chat a2ui-list:not(:has(a2ui-card)) {
   display: none;
 }
 
@@ -1025,13 +1088,6 @@ a2ui-card,
 a2ui-list,
 a2ui-divider {
   display: block;
-}
-
-/* Hide redundant A2UI chat header, divider, and composer inside #chat (driven by clean shell) */
-#chat > a2ui-surface > a2ui-basic-column > a2ui-basic-row,
-#chat > a2ui-surface > a2ui-basic-column > a2ui-divider,
-#chat a2ui-card:has(> .a2ui-card[aria-label="Message composer"]) {
-  display: none !important;
 }
 
 #chat > a2ui-surface > a2ui-basic-column {

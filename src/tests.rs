@@ -214,10 +214,9 @@ async fn a2ui_surface_builds_header_models_and_chat_surfaces() -> Result<()> {
     assert_eq!(surfaces[0]["createSurface"]["surfaceId"], "header");
     assert_eq!(surfaces[1]["createSurface"]["surfaceId"], "models");
     assert_eq!(surfaces[2]["createSurface"]["surfaceId"], "chat");
-    assert_eq!(surfaces[2]["version"], "1.0");
-    assert_eq!(surfaces[2]["createSurface"]["catalogId"], a2ui::CATALOG_ID);
-
     for surface in &surfaces {
+        assert_eq!(surface["version"], "1.0");
+        assert_eq!(surface["createSurface"]["catalogId"], a2ui::LOCAL_AI_CATALOG_ID);
         let components = surface["createSurface"]["components"].as_array().unwrap();
         for comp in components {
             if comp["component"] == "Text" {
@@ -231,20 +230,30 @@ async fn a2ui_surface_builds_header_models_and_chat_surfaces() -> Result<()> {
         }
     }
 
-    // Ensure message_list uses A2UI v1.0 template children
+    // Header uses custom LocalTopbar
+    let header_components = surfaces[0]["createSurface"]["components"].as_array().unwrap();
+    assert_eq!(header_components.len(), 1);
+    assert_eq!(header_components[0]["component"], "LocalTopbar");
+
+    // Sidebar models surface uses custom LocalChatHistory + LocalSidebarFooter (no hidden Tabs)
+    let models_components = surfaces[1]["createSurface"]["components"].as_array().unwrap();
+    assert!(models_components.iter().any(|c| c["component"] == "LocalChatHistory"));
+    assert!(models_components.iter().any(|c| c["component"] == "LocalSidebarFooter"));
+    assert!(!models_components.iter().any(|c| c["component"] == "Tabs"));
+    assert_eq!(surfaces[1]["createSurface"]["dataModel"]["hf_token"], "");
+
+    // Chat surface uses LocalChatEmpty + native List/Card transcript + LocalChatComposer (no hidden header/composer cards)
     let chat_components = surfaces[2]["createSurface"]["components"].as_array().unwrap();
+    assert!(chat_components.iter().any(|c| c["component"] == "LocalChatEmpty"));
+    assert!(chat_components.iter().any(|c| c["component"] == "LocalChatComposer"));
+    assert!(!chat_components.iter().any(|c| c["id"] == "chat_header"));
+    assert!(!chat_components.iter().any(|c| c["id"] == "composer_card"));
     let msg_list = chat_components.iter().find(|c| c["id"] == "message_list").unwrap();
     assert_eq!(msg_list["component"], "List");
     assert_eq!(msg_list["children"]["path"], "/messages");
     assert_eq!(msg_list["children"]["componentId"], "msg_card");
     let msg_body = chat_components.iter().find(|c| c["id"] == "msg_body").unwrap();
     assert_eq!(msg_body["text"]["@path"], "display_content");
-
-    let models_components = surfaces[1]["createSurface"]["components"].as_array().unwrap();
-    let hf_token_field = models_components.iter().find(|c| c["id"] == "hf_token").unwrap();
-    assert_eq!(hf_token_field["variant"], "obscured");
-    assert_eq!(surfaces[1]["createSurface"]["dataModel"]["hf_token"], "");
-    assert!(models_components.iter().any(|c| c["id"] == "hf_login"));
 
     // Exercise A2UI action dispatch in Rust
     let Json(new_chat_updates) = a2ui_action(
@@ -257,7 +266,15 @@ async fn a2ui_surface_builds_header_models_and_chat_surfaces() -> Result<()> {
     )
     .await
     .map_err(|e| anyhow::anyhow!(e.1))?;
-    assert!(new_chat_updates.iter().any(|m| m.get("updateComponents").is_some()));
+    assert!(!new_chat_updates.iter().any(|m| m.get("updateComponents").is_some()));
+    assert!(new_chat_updates.iter().any(|m| {
+        m["updateDataModel"]["surfaceId"] == "models"
+            && m["updateDataModel"]["path"] == "/sessions"
+    }));
+    assert!(new_chat_updates.iter().any(|m| {
+        m["updateDataModel"]["surfaceId"] == "models"
+            && m["updateDataModel"]["path"] == "/session_id"
+    }));
 
     let Json(preset_updates) = a2ui_action(
         State(app.clone()),
@@ -289,6 +306,11 @@ async fn a2ui_surface_builds_header_models_and_chat_surfaces() -> Result<()> {
             && m["updateDataModel"]["path"] == "/model"
             && m["updateDataModel"]["value"] == json!(["ornith"])
     }));
+    assert!(select_updates.iter().any(|m| {
+        m["updateDataModel"]["surfaceId"] == "header"
+            && m["updateDataModel"]["path"] == "/selected_model"
+            && m["updateDataModel"]["value"] == json!("ornith")
+    }));
     let status_updates = app.status_patches("");
     assert!(status_updates.iter().any(|m| {
         m["updateDataModel"]["surfaceId"] == "models"
@@ -300,8 +322,75 @@ async fn a2ui_surface_builds_header_models_and_chat_surfaces() -> Result<()> {
         let mut all = surfaces;
         all.extend(new_chat_updates);
         all.extend(preset_updates);
+        all.extend(select_updates);
         println!("A2UI_DUMP={}", serde_json::to_string(&all)?);
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a2ui_workspace_mode_uses_basic_catalog_surfaces() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let model = root.path().join("Llama-3.2-3B");
+    fs::create_dir(&model)?;
+    fs::write(model.join("config.json"), r#"{"model_type":"llama","quantization":{"bits":4}}"#)?;
+    fs::write(model.join("model.safetensors"), b"weights")?;
+    let ws = tempfile::tempdir()?;
+    fs::write(ws.path().join("main.rs"), "fn main() {}")?;
+
+    let initial_cfg = LocalConfig {
+        model_dir: root.path().to_path_buf(),
+        existing_models_dir: None,
+        python: "python3".into(),
+        hf_python: "python3".into(),
+        ollama_url: "http://127.0.0.1:11434".into(),
+        openai_api_enabled: true,
+    };
+    let app = Arc::new(App {
+        config: Mutex::new(initial_cfg.clone()),
+        startup_defaults: initial_cfg,
+        config_path: None,
+        project: Some(Project::new(ws.path())?),
+        remote: None,
+        client: reqwest::Client::new(),
+        runtime: Default::default(),
+        loaded: Default::default(),
+        loaded_pid: Default::default(),
+        loading: Default::default(),
+        active: Default::default(),
+        download: Mutex::new(download::status("idle", None, 0, None)),
+        sessions: Mutex::new(SessionStore::new(Some("Llama-3.2-3B".into()))),
+        chat_search: Mutex::new(String::new()),
+        env_status: Mutex::new(runtime::RuntimeEnvStatus {
+            mlx_python: "python3".into(),
+            hf_python: "python3".into(),
+            has_mlx_lm: true,
+            has_mlx_vlm: true,
+            mlx_vlm_version: Some("0.8.4".into()),
+            has_hf_transformers: true,
+        }),
+        hf: "hf".into(),
+        env_hf_token: None,
+        session_hf_token: Mutex::new(None),
+        hf_user: Mutex::new(None),
+        host: Ipv4Addr::LOCALHOST,
+        port: 8765,
+        authorization: None,
+    });
+
+    let Json(surfaces) = a2ui::surface(State(app)).await.map_err(|e| anyhow::anyhow!(e.1))?;
+    assert_eq!(surfaces.len(), 3);
+    assert_eq!(surfaces[0]["createSurface"]["surfaceId"], "header");
+    assert_eq!(surfaces[1]["createSurface"]["surfaceId"], "models");
+    assert_eq!(surfaces[2]["createSurface"]["surfaceId"], "workspace");
+    for surface in &surfaces {
+        assert_eq!(surface["version"], "1.0");
+        assert_eq!(surface["createSurface"]["catalogId"], a2ui::CATALOG_ID);
+    }
+    let models_components = surfaces[1]["createSurface"]["components"].as_array().unwrap();
+    let hf_token_field = models_components.iter().find(|c| c["id"] == "hf_token").unwrap();
+    assert_eq!(hf_token_field["variant"], "obscured");
+    assert!(models_components.iter().any(|c| c["id"] == "hf_login"));
     Ok(())
 }
 

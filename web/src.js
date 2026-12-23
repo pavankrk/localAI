@@ -1,10 +1,11 @@
 import "@a2ui/lit";
+import { MessageProcessor } from "@a2ui/web_core";
 import {
-  MessageProcessor,
   basicCatalog,
   injectBasicCatalogStyles,
   setMarkdownRenderer,
-} from "@a2ui/web_core/v1_0";
+} from "@a2ui/web_core/catalogs/basic/v1";
+import { localAiCatalog } from "./catalog.js";
 import { receiveEvents, receiveNdjson, request } from "./transport.js";
 import { doclangToMarkdown, renderMarkdownToHtml, unwrapMarkdownFence } from "./markdown.js";
 import "./style.css";
@@ -16,7 +17,17 @@ const el = id => document.getElementById(id);
 const json = async (path, data, signal, extra) => (await request(path, data, signal, extra)).json();
 const version = "1.0";
 
-const processor = new MessageProcessor([basicCatalog], action => void onAction(action));
+const processor = new MessageProcessor(
+  [basicCatalog, localAiCatalog],
+  action => void onAction(action),
+  {
+    version: "1.0",
+    errorHandler: err => {
+      console.error("[A2UI v1.0]", err);
+      announceStatus(`UI error: ${err?.error?.message ?? "A2UI validation error"}`);
+    },
+  },
+);
 
 let workSurfaceId = "chat";
 let generation;
@@ -36,6 +47,7 @@ let lastAnnouncement = "";
 let lastCopyMessage = "";
 let pendingImages = [];
 let pendingFiles = [];
+let attachmentErrorText = "";
 let selectedModelKind = null;
 let selectedModelName = null;
 let activeModeTab = "chat";
@@ -162,14 +174,32 @@ function updateData(surfaceId, path, value) {
   return applyMessages([{ version, updateDataModel: { surfaceId, path, value } }]);
 }
 
-function mountSurface(id) {
-  const surface = processor.getSurfaces().get(id);
-  if (!surface) throw new Error(`A2UI did not create the ${id} surface.`);
+function mountSurface(surface) {
+  const id = surface?.id;
+  if (!id) return null;
+  const target = el(id);
+  if (!target) return surface;
   const host = document.createElement("a2ui-surface");
   host.surface = surface;
-  el(id).replaceChildren(host);
+  target.replaceChildren(host);
+  if (id === "chat" || id === "workspace") {
+    workSurfaceId = id;
+  }
+  if (id === "chat") {
+    scrollerBound = false;
+    requestAnimationFrame(() => bindTranscriptScroller());
+  }
   return surface;
 }
+
+function unmountSurface(id) {
+  const target = el(id);
+  if (target) target.replaceChildren();
+  if (id === "chat") scrollerBound = false;
+}
+
+processor.onSurfaceCreated(surface => mountSurface(surface));
+processor.onSurfaceDeleted(id => unmountSurface(id));
 
 function getData(surfaceId, path) {
   const surface = processor.getSurfaces().get(surfaceId);
@@ -190,10 +220,6 @@ function isNearBottom(list) {
 function updateJumpButton(list = getTranscriptScroller()) {
   const rawMessages = getData("chat", "/messages");
   const hasMessages = Array.isArray(rawMessages) && rawMessages.length > 0;
-  const emptyState = el("chat-empty-state");
-  const chatSlot = el("chat");
-  if (emptyState) emptyState.hidden = hasMessages;
-  if (chatSlot) chatSlot.classList.toggle("is-empty", !hasMessages);
   const jumpBtn = el("jump-bottom");
   if (!jumpBtn) return;
   if (!list || workSurfaceId !== "chat" || !hasMessages || list.scrollHeight <= list.clientHeight + 24) {
@@ -414,39 +440,23 @@ function bindReactiveSelections() {
   if (workSurfaceId === "chat") {
     subscribePicker("/session_id", "switch_chat", "session_id");
     subscribePicker("/preset", "apply_preset", "preset");
-    const sessionsSub = modelsSurface.dataModel.subscribe("/sessions", () => renderSidebarChats());
-    const activeSidSub = modelsSurface.dataModel.subscribe("/session_id", () => renderSidebarChats());
-    const thinkSub = modelsSurface.dataModel.subscribe("/thinking_mode", () => syncComposerThinkingLabel());
     const dlSub = modelsSurface.dataModel.subscribe("/download_status", () => renderDownloadStatus());
     const hfSub = modelsSurface.dataModel.subscribe("/hf_token_status", () => renderDownloadStatus());
     const hasHfSub = modelsSurface.dataModel.subscribe("/has_hf_token", () => renderDownloadStatus());
-    const searchSub = modelsSurface.dataModel.subscribe("/chat_search", value => {
-      if (applyingServer || generation) return;
-      const query = String(value ?? "");
-      const input = el("sidebar-chat-search");
-      if (input && input.value !== query) input.value = query;
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => {
-        void dispatchServerAction("filter_chats", "models", "chat_search", { chat_search: query }).catch(
-          () => {},
-        );
-      }, 180);
-    });
-    subscriptions.push(sessionsSub, activeSidSub, thinkSub, dlSub, hfSub, hasHfSub, searchSub);
+    subscriptions.push(dlSub, hfSub, hasHfSub);
 
     const chatSurface = processor.getSurfaces().get("chat");
     if (chatSurface) {
       subscriptions.push(
-        chatSurface.dataModel.subscribe("/messages", () => syncChatShellState()),
-        chatSurface.dataModel.subscribe("/generating", () => syncChatShellState()),
-        chatSurface.dataModel.subscribe("/can_regenerate", () => syncChatShellState()),
-        chatSurface.dataModel.subscribe("/activity", () => syncChatShellState()),
-        chatSurface.dataModel.subscribe("/context_meter", () => syncChatShellState()),
+        chatSurface.dataModel.subscribe("/generating", value => {
+          const newChatBtn = el("new-chat-btn");
+          if (newChatBtn) newChatBtn.disabled = Boolean(value);
+        }),
+        chatSurface.dataModel.subscribe("/messages", () => updateJumpButton()),
       );
     }
-    renderSidebarChats();
-    syncComposerThinkingLabel();
-    syncChatShellState();
+    const newChatBtn = el("new-chat-btn");
+    if (newChatBtn) newChatBtn.disabled = Boolean(getData("chat", "/generating"));
     renderDownloadStatus();
   }
 }
@@ -571,29 +581,33 @@ function openEditModal(initialText, options = {}) {
   });
 }
 
+function syncComposerAttachments() {
+  if (workSurfaceId !== "chat" || !processor.getSurface("chat")) return;
+  void updateData("chat", "/attachments", {
+    images: pendingImages.map(item => ({ name: item.name, dataUrl: item.dataUrl })),
+    files: pendingFiles.map(item => ({ name: item.name, size: item.size })),
+    error: attachmentErrorText,
+  }).catch(() => {});
+}
+
 function showAttachmentError(message) {
-  const errEl = el("attachment-error");
-  if (errEl) {
-    errEl.textContent = message;
-    errEl.hidden = false;
-  }
-  void updateData("chat", "/activity", `Error: ${message}`).catch(() => {});
-  announceStatus(`Error: ${message}`);
+  attachmentErrorText = String(message ?? "");
+  syncComposerAttachments();
+  void updateData("chat", "/activity", `Error: ${attachmentErrorText}`).catch(() => {});
+  announceStatus(`Error: ${attachmentErrorText}`);
 }
 
 function clearAttachmentError() {
-  const errEl = el("attachment-error");
-  if (errEl) {
-    errEl.textContent = "";
-    errEl.hidden = true;
-  }
+  if (!attachmentErrorText) return;
+  attachmentErrorText = "";
+  syncComposerAttachments();
 }
 
 function clearPendingAttachments() {
   pendingImages = [];
   pendingFiles = [];
-  renderAttachments();
-  clearAttachmentError();
+  attachmentErrorText = "";
+  syncComposerAttachments();
 }
 
 function updateAttachmentHint(kind, modelName) {
@@ -601,23 +615,8 @@ function updateAttachmentHint(kind, modelName) {
   if (modelName !== undefined) {
     selectedModelName = modelName ?? null;
   }
-  const attachImgBtn = el("attach-image-btn");
-  if (attachImgBtn) {
-    attachImgBtn.disabled = kind === "LM";
-    attachImgBtn.title =
-      kind === "LM"
-        ? "Selected model is text-only (LM). Switch to a vision-enabled VLM checkpoint to attach images."
-        : "Attach PNG, JPEG, WebP, or GIF images";
-  }
-  const hint = el("attachment-hint");
-  if (hint) {
-    if (kind === "VLM") {
-      hint.textContent = "Drop/attach files · VLM ready: paste (⌘V) or drop up to 4 images";
-    } else if (kind === "LM") {
-      hint.textContent = "Drop/attach text/code files · Switch to a VLM checkpoint for images";
-    } else {
-      hint.textContent = "Drop or attach text/code files · Paste (⌘V) images for VLM";
-    }
+  if (workSurfaceId === "chat" && processor.getSurface("chat")) {
+    void updateData("chat", "/selected_model_kind", String(kind ?? "")).catch(() => {});
   }
   updateDocModelBadge(kind, selectedModelName);
 }
@@ -656,51 +655,7 @@ function formatFileSizeClient(bytes) {
 }
 
 function renderAttachments() {
-  const container = el("attachment-previews");
-  if (!container) return;
-  const imageNodes = pendingImages.map((item, idx) => {
-    const chip = document.createElement("div");
-    chip.className = "attachment-chip";
-    const img = document.createElement("img");
-    img.className = "attachment-thumb";
-    img.src = item.dataUrl;
-    img.alt = item.name;
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "attachment-remove";
-    remove.setAttribute("aria-label", `Remove ${item.name}`);
-    remove.textContent = "×";
-    remove.addEventListener("click", () => {
-      pendingImages.splice(idx, 1);
-      renderAttachments();
-      announceStatus(`Removed ${item.name}.`);
-    });
-    chip.append(img, remove);
-    return chip;
-  });
-  const fileNodes = pendingFiles.map((item, idx) => {
-    const chip = document.createElement("div");
-    chip.className = "attachment-chip";
-    const nameSpan = document.createElement("span");
-    nameSpan.className = "attachment-file-name";
-    nameSpan.textContent = item.name;
-    const sizeSpan = document.createElement("span");
-    sizeSpan.className = "attachment-file-size";
-    sizeSpan.textContent = formatFileSizeClient(item.size);
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "attachment-remove";
-    remove.setAttribute("aria-label", `Remove ${item.name}`);
-    remove.textContent = "×";
-    remove.addEventListener("click", () => {
-      pendingFiles.splice(idx, 1);
-      renderAttachments();
-      announceStatus(`Removed ${item.name}.`);
-    });
-    chip.append(nameSpan, sizeSpan, remove);
-    return chip;
-  });
-  container.replaceChildren(...imageNodes, ...fileNodes);
+  syncComposerAttachments();
 }
 
 async function readTextFile(file) {
@@ -965,6 +920,80 @@ async function onAction(action) {
       case "toggle_theme":
         toggleTheme();
         break;
+      case "toggle_sidebar": {
+        const collapsed = el("app-body")?.classList.contains("sidebar-collapsed");
+        setSidebarOpen(Boolean(collapsed));
+        break;
+      }
+      case "open_settings":
+        openSettingsDialog(context.tab === "local" ? "local" : "generation");
+        break;
+      case "open_models":
+        modeTabController?.activateById("tab-model-check", false);
+        if (window.matchMedia?.("(max-width: 54em)").matches) setSidebarOpen(false);
+        break;
+      case "refresh_models_hub":
+        clearMcError();
+        void fetchModelInspect(true);
+        await dispatchServerAction("refresh", "models", "mc_refresh", {}).catch(() => {});
+        break;
+      case "rename_chat_prompt": {
+        if (generation || !context.session_id) break;
+        const next = await openEditModal(String(context.title || ""), {
+          title: "Rename conversation",
+          label: "Conversation title",
+          confirmLabel: "Save",
+        });
+        if (!next) break;
+        await dispatchServerAction("rename_chat", "models", sourceComponentId, {
+          session_id: context.session_id,
+          chat_title_input: next,
+        });
+        announceStatus("Renamed conversation.");
+        break;
+      }
+      case "delete_chat_prompt": {
+        if (generation || !context.session_id) break;
+        const ok = await confirmModal({
+          title: "Delete conversation?",
+          message: `Delete "${context.title || "New chat"}" and all of its messages?`,
+          confirmLabel: "Delete",
+          destructive: true,
+        });
+        if (!ok) break;
+        await dispatchServerAction("delete_chat", "models", sourceComponentId, {
+          session_id: context.session_id,
+        });
+        announceStatus("Deleted conversation.");
+        break;
+      }
+      case "cycle_thinking": {
+        const raw = getData("models", "/thinking_mode");
+        const current = Array.isArray(raw) ? raw[0] : raw || "auto";
+        const next = current === "auto" ? "on" : current === "on" ? "off" : "auto";
+        await dispatchServerAction("update_params", "models", sourceComponentId, {
+          thinking_mode: [next],
+        });
+        announceStatus(`Reasoning mode: ${next}`);
+        break;
+      }
+      case "toggle_voice":
+        toggleVoiceDictation();
+        break;
+      case "remove_attachment": {
+        const idx = Number(context.index);
+        if (!Number.isInteger(idx)) break;
+        if (context.kind === "image" && idx >= 0 && idx < pendingImages.length) {
+          const [removed] = pendingImages.splice(idx, 1);
+          syncComposerAttachments();
+          if (removed?.name) announceStatus(`Removed ${removed.name}.`);
+        } else if (context.kind === "file" && idx >= 0 && idx < pendingFiles.length) {
+          const [removed] = pendingFiles.splice(idx, 1);
+          syncComposerAttachments();
+          if (removed?.name) announceStatus(`Removed ${removed.name}.`);
+        }
+        break;
+      }
       case "copy_message": {
         const text = String(context.content ?? "");
         if (text) {
@@ -1080,6 +1109,14 @@ async function onAction(action) {
             await dispatchServerAction("poll_status", "models", "load_done", {}).catch(() => {});
           }
         }
+        if (name === "switch_chat") {
+          if (activeModeTab !== "chat") {
+            modeTabController?.activateById("tab-chat", false);
+          }
+          if (window.matchMedia?.("(max-width: 54em)").matches) {
+            setSidebarOpen(false);
+          }
+        }
         if (name === "new_chat" || name === "clear" || name === "switch_chat") {
           clearPendingAttachments();
         }
@@ -1175,18 +1212,16 @@ async function copyFromTarget(button, target) {
 function setSidebarOpen(open) {
   const shell = el("app-body");
   const collapseBtn = el("sidebar-collapse-btn");
-  const expandBtn = el("sidebar-expand-btn");
   const backdrop = el("sidebar-backdrop");
   if (!shell) return;
   shell.classList.toggle("sidebar-collapsed", !open);
   if (collapseBtn) collapseBtn.setAttribute("aria-expanded", String(open));
-  if (expandBtn) {
-    expandBtn.hidden = open;
-    expandBtn.setAttribute("aria-expanded", String(open));
-  }
   if (backdrop) {
     const mobile = window.matchMedia?.("(max-width: 54em)").matches;
     backdrop.hidden = !(open && mobile);
+  }
+  if (workSurfaceId === "chat" && processor.getSurface("header")) {
+    void updateData("header", "/sidebar_collapsed", !open).catch(() => {});
   }
 }
 
@@ -1195,13 +1230,11 @@ function attachGlobalHandlers() {
 
   // Collapsible macOS sidebar controls
   const collapseBtn = el("sidebar-collapse-btn");
-  const expandBtn = el("sidebar-expand-btn");
   const backdrop = el("sidebar-backdrop");
   if (window.matchMedia?.("(max-width: 54em)").matches) {
     setSidebarOpen(false);
   }
   collapseBtn?.addEventListener("click", () => setSidebarOpen(false));
-  expandBtn?.addEventListener("click", () => setSidebarOpen(true));
   backdrop?.addEventListener("click", () => setSidebarOpen(false));
   window.matchMedia?.("(max-width: 54em)").addEventListener?.("change", event => {
     if (!event.matches && backdrop) backdrop.hidden = true;
@@ -1316,33 +1349,21 @@ function attachGlobalHandlers() {
     }
   });
 
-  // File & image attachments (file picker, paste, drag-and-drop)
-  const attachBtn = el("attach-image-btn");
-  const imageInput = el("image-input");
-  const attachFileBtn = el("attach-file-btn");
-  const fileInput = el("file-input");
+  // File & image attachments (custom element events, paste, drag-and-drop)
   const chatStage = el("chat-stage");
-  if (attachBtn && imageInput) {
-    attachBtn.addEventListener("click", () => imageInput.click());
-    imageInput.addEventListener("change", () => {
-      void addImageFiles(imageInput.files)
-        .catch(err => showAttachmentError(err.message))
-        .finally(() => {
-          imageInput.value = "";
-        });
-    });
-  }
-  if (attachFileBtn && fileInput) {
-    attachFileBtn.addEventListener("click", () => fileInput.click());
-    fileInput.addEventListener("change", () => {
-      void addTextFiles(fileInput.files)
-        .catch(err => showAttachmentError(err.message))
-        .finally(() => {
-          fileInput.value = "";
-        });
-    });
-  }
   if (chatStage) {
+    chatStage.addEventListener("local-attach-images", event => {
+      const files = event.detail?.files;
+      if (files?.length) {
+        void addImageFiles(files).catch(err => showAttachmentError(err.message));
+      }
+    });
+    chatStage.addEventListener("local-attach-files", event => {
+      const files = event.detail?.files;
+      if (files?.length) {
+        void addTextFiles(files).catch(err => showAttachmentError(err.message));
+      }
+    });
     chatStage.addEventListener("paste", event => {
       if (workSurfaceId !== "chat") return;
       const files = Array.from(event.clipboardData?.items ?? [])
@@ -1719,13 +1740,7 @@ async function runDocParse() {
 }
 
 function syncQuickModelBar(state = lastStatusState) {
-  const select = el("quick-model-select");
-  const badge = el("quick-model-state");
-  const badgeText = el("quick-model-state-text");
-  const loadBtn = el("quick-load-btn");
-  const unloadBtn = el("quick-unload-btn");
-  if (!select || !badge || !unloadBtn) return;
-
+  if (workSurfaceId !== "chat") return;
   const models = modelInspectData?.models ?? [];
   const currentSel =
     state?.selected_model ??
@@ -1736,132 +1751,88 @@ function syncQuickModelBar(state = lastStatusState) {
         return "";
       }
     })();
-
-  if (models.length) {
-    const existingValues = Array.from(select.options, opt => opt.value);
-    const nextValues = models.map(m => m.name);
-    if (
-      existingValues.length !== nextValues.length ||
-      existingValues.some((v, i) => v !== nextValues[i])
-    ) {
-      select.replaceChildren(
-        ...models.map(m => {
-          const opt = document.createElement("option");
-          opt.value = m.name;
-          const labelName = m.backend === "ollama" ? m.ollama_name || m.name.replace(/^ollama:/, "") : m.name;
-          const providerTag =
-            m.backend === "ollama" ? `${m.kind} · Ollama` : m.backend === "hf_vlm_server" ? `${m.kind} · HF` : m.kind;
-          opt.textContent = `${labelName} (${providerTag}${m.quantization_label ? ` · ${m.quantization_label}` : ""})`;
-          return opt;
-        }),
-      );
-    }
-    if (currentSel && nextValues.includes(currentSel)) {
-      select.value = currentSel;
-    }
-    select.disabled = Boolean(generation) || isLoadingModel;
-  } else if (currentSel) {
-    select.replaceChildren(new Option(currentSel, currentSel, true, true));
-    select.disabled = Boolean(generation) || isLoadingModel;
-  } else {
-    select.replaceChildren(new Option("No model installed", "", true, true));
-    select.disabled = true;
-  }
-
   const selectedEntry = models.find(m => m.name === currentSel) ?? null;
   const isRemote = Boolean(modelInspectData?.remote);
-  const isOllama = selectedEntry?.backend === "ollama" || String(currentSel).startsWith("ollama:");
-  const memBytes = state?.loaded_memory_bytes ?? state?.runtime_memory_bytes;
-  const ram = typeof memBytes === "number" && memBytes > 0 ? ` · ${formatFileSizeClient(memBytes)}` : "";
-  const setBadge = (text, cls) => {
-    if (badgeText) badgeText.textContent = text;
-    else badge.textContent = text;
-    badge.className = cls ? `quick-model-state ${cls}` : "quick-model-state";
-  };
-
-  if (state?.loading_model) {
-    setBadge(`Loading · ${state.loading_model}…`, "is-loading");
-    if (loadBtn) loadBtn.hidden = true;
-    unloadBtn.hidden = true;
-  } else if (state?.active_model) {
-    setBadge(`Generating${ram}`, "is-loading");
-    if (loadBtn) loadBtn.hidden = true;
-    unloadBtn.hidden = true;
-  } else if (state?.loaded_model && (!currentSel || state.loaded_model === currentSel)) {
-    setBadge(`Loaded${ram}`, "is-loaded");
-    if (loadBtn) loadBtn.hidden = true;
-    unloadBtn.hidden = isRemote;
-    unloadBtn.disabled = Boolean(generation) || isLoadingModel;
-  } else if (state?.loaded_model) {
-    setBadge(`${state.loaded_model} in RAM`, "is-loaded");
-    if (loadBtn) {
-      loadBtn.hidden = isRemote || isOllama || !currentSel;
-      loadBtn.disabled = Boolean(generation) || isLoadingModel;
-    }
-    unloadBtn.hidden = isRemote;
-    unloadBtn.disabled = Boolean(generation) || isLoadingModel;
-  } else {
-    setBadge(isOllama ? "Ollama" : "Ready", "");
-    if (loadBtn) {
-      loadBtn.hidden = isRemote || isOllama || !currentSel;
-      loadBtn.disabled = Boolean(generation) || isLoadingModel;
-    }
-    unloadBtn.hidden = true;
-  }
-
-  // Sync Sidebar RAM button
-  const totalRamBytes = state?.host_memory_bytes ?? modelInspectData?.host?.total_memory_bytes ?? null;
-  const ramLabel = el("sidebar-ram-label");
-  const ramSub = el("sidebar-ram-sub");
-  const ramDot = el("sidebar-ram-dot");
-  if (ramLabel) {
-    ramLabel.textContent = totalRamBytes
-      ? `${Math.round(totalRamBytes / 1024 ** 3)} GB Unified`
-      : "Apple Silicon";
-  }
-  if (ramSub) {
-    if (state?.loading_model) ramSub.textContent = `Loading ${state.loading_model}…`;
-    else if (state?.loaded_model) ramSub.textContent = `${state.loaded_model}${ram}`;
-    else ramSub.textContent = "Idle · Local only";
-  }
-  if (ramDot) {
-    ramDot.className = state?.loading_model || state?.active_model
-      ? "status-dot is-loading"
-      : state?.loaded_model
-        ? "status-dot is-loaded"
-        : "status-dot";
-  }
-
-  // Sync Empty-State model pill
-  const emptyPillText = el("empty-model-pill-text");
-  if (emptyPillText) {
-    if (currentSel) {
-      const displayName = selectedEntry?.ollama_name || currentSel.replace(/^ollama:/, "");
-      const parts = [displayName];
-      if (selectedEntry?.backend === "ollama") parts.push("Ollama");
-      else if (selectedEntry?.backend === "hf_vlm_server") parts.push("HF");
-      else if (selectedEntry) parts.push("MLX");
-      if (selectedEntry?.ram_fit_label && selectedEntry.ram_fit !== "unknown") {
-        parts.push(selectedEntry.ram_fit_label);
-      }
-      emptyPillText.textContent = parts.join(" · ");
-    } else {
-      emptyPillText.textContent = "Open Models to get started";
-    }
-  }
-
-  // Sync Models directory badges
+  const memBytes = Number(state?.loaded_memory_bytes ?? state?.runtime_memory_bytes ?? 0);
+  const totalRamBytes = Number(state?.host_memory_bytes ?? modelInspectData?.host?.total_memory_bytes ?? 0);
   const dir = state?.model_dir || modelInspectData?.host?.model_dir || "";
-  const dirBadge = el("models-dir-badge");
-  if (dirBadge) {
-    if (dir) {
-      dirBadge.textContent = dir;
-      dirBadge.title = `Model download folder: ${dir}`;
-      dirBadge.hidden = false;
-    } else {
-      dirBadge.hidden = true;
+
+  let emptyLabel = "";
+  let emptyFit = "";
+  if (currentSel) {
+    const displayName = selectedEntry?.ollama_name || String(currentSel).replace(/^ollama:/, "");
+    const provider =
+      selectedEntry?.backend === "ollama"
+        ? "Ollama"
+        : selectedEntry?.backend === "hf_vlm_server"
+          ? "HF"
+          : selectedEntry
+            ? "MLX"
+            : "";
+    emptyLabel = provider ? `${displayName} · ${provider}` : displayName;
+    if (selectedEntry?.ram_fit_label && selectedEntry.ram_fit !== "unknown") {
+      emptyFit = selectedEntry.ram_fit_label;
     }
   }
+
+  const patches = [];
+  if (processor.getSurface("header")) {
+    patches.push(
+      { version, updateDataModel: { surfaceId: "header", path: "/selected_model", value: String(currentSel || "") } },
+      { version, updateDataModel: { surfaceId: "header", path: "/loaded_model", value: String(state?.loaded_model || "") } },
+      { version, updateDataModel: { surfaceId: "header", path: "/loading_model", value: String(state?.loading_model || "") } },
+      { version, updateDataModel: { surfaceId: "header", path: "/active_model", value: String(state?.active_model || "") } },
+      { version, updateDataModel: { surfaceId: "header", path: "/memory_bytes", value: memBytes } },
+      { version, updateDataModel: { surfaceId: "header", path: "/remote", value: isRemote } },
+      { version, updateDataModel: { surfaceId: "header", path: "/model_dir", value: String(dir) } },
+    );
+    if (models.length) {
+      patches.push({
+        version,
+        updateDataModel: {
+          surfaceId: "header",
+          path: "/models",
+          value: models.map(m => ({
+            name: m.name,
+            backend: m.backend,
+            kind: m.kind,
+            quantization_label: m.quantization_label || "",
+            ...(m.ollama_name ? { ollama_name: m.ollama_name } : {}),
+          })),
+        },
+      });
+    }
+  }
+  if (processor.getSurface("models")) {
+    patches.push(
+      { version, updateDataModel: { surfaceId: "models", path: "/loaded_model", value: String(state?.loaded_model || "") } },
+      { version, updateDataModel: { surfaceId: "models", path: "/loading_model", value: String(state?.loading_model || "") } },
+      { version, updateDataModel: { surfaceId: "models", path: "/active_model", value: String(state?.active_model || "") } },
+      { version, updateDataModel: { surfaceId: "models", path: "/memory_bytes", value: memBytes } },
+    );
+    if (totalRamBytes > 0) {
+      patches.push({
+        version,
+        updateDataModel: { surfaceId: "models", path: "/host_memory_bytes", value: totalRamBytes },
+      });
+    }
+  }
+  if (processor.getSurface("chat")) {
+    patches.push(
+      { version, updateDataModel: { surfaceId: "chat", path: "/selected_model_label", value: emptyLabel } },
+      { version, updateDataModel: { surfaceId: "chat", path: "/selected_model_fit", value: emptyFit } },
+    );
+    if (selectedEntry?.kind) {
+      patches.push({
+        version,
+        updateDataModel: { surfaceId: "chat", path: "/selected_model_kind", value: selectedEntry.kind },
+      });
+    }
+  }
+  if (patches.length) {
+    void applyMessages(patches).catch(() => {});
+  }
+
   const dlFolder = el("dl-folder-path");
   if (dlFolder) {
     dlFolder.textContent = dir ? `Downloads save to: ${dir}` : "";
@@ -2413,48 +2384,6 @@ async function runLiveModelCheck(explicitModel) {
 }
 
 function setupModelCheck() {
-  const quickSelect = el("quick-model-select");
-  const quickLoad = el("quick-load-btn");
-  const quickUnload = el("quick-unload-btn");
-  quickSelect?.addEventListener("change", () => {
-    const val = quickSelect.value;
-    if (!val || generation || isLoadingModel) {
-      syncQuickModelBar();
-      return;
-    }
-    void onAction({
-      name: "select",
-      surfaceId: "models",
-      sourceComponentId: "quick_model",
-      context: { model: [val] },
-    }).catch(err => showMcError(err.message));
-  });
-  quickLoad?.addEventListener("click", () => {
-    const val = quickSelect?.value;
-    if (!val || generation || isLoadingModel) return;
-    void onAction({
-      name: "load",
-      surfaceId: "models",
-      sourceComponentId: "quick_load",
-      context: { model: [val] },
-    });
-  });
-  quickUnload?.addEventListener("click", () => {
-    if (generation || isLoadingModel) return;
-    void onAction({
-      name: "unload",
-      surfaceId: "models",
-      sourceComponentId: "quick_unload",
-      context: {},
-    });
-  });
-
-  el("mc-refresh-btn")?.addEventListener("click", () => {
-    clearMcError();
-    void fetchModelInspect(true);
-    void dispatchServerAction("refresh", "models", "mc_refresh", {}).catch(() => {});
-  });
-
   const presetEl = el("mc-preset");
   const promptEl = el("mc-prompt");
   presetEl?.addEventListener("change", () => {
@@ -2499,10 +2428,9 @@ function setupDocumentParser() {
     el("chat-stage").hidden = activeModeTab !== "chat";
     el("doc-parser-stage").hidden = activeModeTab !== "doc-parser";
     el("model-check-stage").hidden = activeModeTab !== "model-check";
-    const chatActions = el("topbar-chat-actions");
-    const modelsActions = el("topbar-models-actions");
-    if (chatActions) chatActions.hidden = activeModeTab !== "chat";
-    if (modelsActions) modelsActions.hidden = activeModeTab !== "model-check";
+    if (processor.getSurface("header")) {
+      void updateData("header", "/active_tab", activeModeTab).catch(() => {});
+    }
     if (window.matchMedia?.("(max-width: 54em)").matches) {
       setSidebarOpen(false);
     }
@@ -2616,176 +2544,6 @@ function setupDocumentParser() {
   }
 }
 
-function renderSidebarChats() {
-  const list = el("sidebar-chat-list");
-  if (!list || workSurfaceId !== "chat") return;
-  const sessions = getData("models", "/sessions");
-  const activeRaw = getData("models", "/session_id");
-  const activeId = Array.isArray(activeRaw) ? activeRaw[0] : activeRaw;
-  const items = Array.isArray(sessions) ? sessions : [];
-  if (!items.length) {
-    const empty = document.createElement("li");
-    empty.className = "chat-history-empty";
-    empty.textContent = "No matching conversations.";
-    list.replaceChildren(empty);
-    return;
-  }
-
-  const busy = Boolean(generation);
-  const frag = document.createDocumentFragment();
-  for (const item of items) {
-    const li = document.createElement("li");
-    const isActive = item.id === activeId;
-    li.className = isActive ? "chat-history-item is-active" : "chat-history-item";
-
-    const selectBtn = document.createElement("button");
-    selectBtn.type = "button";
-    selectBtn.className = "chat-history-select";
-    if (isActive) selectBtn.setAttribute("aria-current", "true");
-    selectBtn.disabled = busy && !isActive;
-
-    const titleSpan = document.createElement("span");
-    titleSpan.className = "chat-history-title";
-    titleSpan.textContent = item.title || "New chat";
-    selectBtn.append(titleSpan);
-
-    if (item.message_count > 0) {
-      const countSpan = document.createElement("span");
-      countSpan.className = "chat-history-count";
-      countSpan.textContent = String(item.message_count);
-      selectBtn.append(countSpan);
-    }
-
-    selectBtn.addEventListener("click", () => {
-      if (generation) return;
-      if (activeModeTab !== "chat") {
-        modeTabController?.activateById("tab-chat", false);
-      }
-      if (!isActive) {
-        void onAction({
-          name: "switch_chat",
-          surfaceId: "models",
-          sourceComponentId: "sidebar_chat",
-          context: { session_id: [item.id] },
-        });
-      }
-      if (window.matchMedia?.("(max-width: 54em)").matches) {
-        setSidebarOpen(false);
-      }
-    });
-
-    const actions = document.createElement("div");
-    actions.className = "chat-history-actions";
-
-    const renameBtn = document.createElement("button");
-    renameBtn.type = "button";
-    renameBtn.className = "chat-row-btn";
-    renameBtn.title = "Rename chat";
-    renameBtn.setAttribute("aria-label", `Rename ${item.title || "chat"}`);
-    renameBtn.disabled = busy;
-    renameBtn.innerHTML =
-      '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
-    renameBtn.addEventListener("click", async event => {
-      event.stopPropagation();
-      if (generation) return;
-      const next = await openEditModal(item.title || "", {
-        title: "Rename conversation",
-        label: "Conversation title",
-        confirmLabel: "Save",
-      });
-      if (!next) return;
-      await dispatchServerAction("rename_chat", "models", "sidebar_rename", {
-        session_id: item.id,
-        chat_title_input: next,
-      }).catch(err => announceStatus(`Error: ${err.message}`));
-    });
-
-    const deleteBtn = document.createElement("button");
-    deleteBtn.type = "button";
-    deleteBtn.className = "chat-row-btn is-danger";
-    deleteBtn.title = "Delete chat";
-    deleteBtn.setAttribute("aria-label", `Delete ${item.title || "chat"}`);
-    deleteBtn.disabled = busy;
-    deleteBtn.innerHTML =
-      '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"></path></svg>';
-    deleteBtn.addEventListener("click", async event => {
-      event.stopPropagation();
-      if (generation) return;
-      const ok = await confirmModal({
-        title: "Delete conversation?",
-        message: `Delete "${item.title || "New chat"}" and all of its messages?`,
-        confirmLabel: "Delete",
-        destructive: true,
-      });
-      if (!ok) return;
-      await dispatchServerAction("delete_chat", "models", "sidebar_delete", {
-        session_id: item.id,
-      }).catch(err => announceStatus(`Error: ${err.message}`));
-    });
-
-    actions.append(renameBtn, deleteBtn);
-    li.append(selectBtn, actions);
-    frag.append(li);
-  }
-  list.replaceChildren(frag);
-}
-
-function syncChatShellState() {
-  if (workSurfaceId !== "chat") return;
-  const rawMessages = getData("chat", "/messages");
-  const hasMessages = Array.isArray(rawMessages) && rawMessages.length > 0;
-  const generating = Boolean(getData("chat", "/generating"));
-  const canRegen = Boolean(getData("chat", "/can_regenerate"));
-  const activity = String(getData("chat", "/activity") ?? "");
-  const contextMeter = String(getData("chat", "/context_meter") ?? "");
-
-  const emptyState = el("chat-empty-state");
-  const chatSlot = el("chat");
-  if (emptyState) emptyState.hidden = hasMessages;
-  if (chatSlot) chatSlot.classList.toggle("is-empty", !hasMessages);
-
-  const sendBtn = el("composer-send-btn");
-  const stopBtn = el("composer-stop-btn");
-  const regenBtn = el("composer-regen-btn");
-  const newChatBtn = el("new-chat-btn");
-  const clearBtn = el("topbar-clear-btn");
-  if (sendBtn) {
-    sendBtn.hidden = generating;
-    sendBtn.disabled = generating;
-  }
-  if (stopBtn) stopBtn.hidden = !generating;
-  if (regenBtn) regenBtn.hidden = generating || !canRegen;
-  if (newChatBtn) newChatBtn.disabled = generating;
-  if (clearBtn) clearBtn.disabled = generating || !hasMessages;
-
-  const actEl = el("composer-activity");
-  if (actEl) {
-    const isCalmIdle = !activity || activity.startsWith("Ready");
-    actEl.textContent = isCalmIdle ? "" : activity;
-  }
-
-  const ctxEl = el("topbar-context-meter");
-  if (ctxEl) {
-    const compact = contextMeter
-      .replace(/^Context:\s*/i, "")
-      .replace(/\s*·\s*MLX RAM:.*$/i, "")
-      .trim();
-    ctxEl.textContent = compact;
-    ctxEl.hidden = !hasMessages || !compact;
-  }
-
-  renderSidebarChats();
-}
-
-function syncComposerThinkingLabel() {
-  const raw = getData("models", "/thinking_mode");
-  const mode = Array.isArray(raw) ? raw[0] : raw || "auto";
-  const label = el("composer-think-label");
-  if (label) {
-    label.textContent = mode === "on" ? "Think: On" : mode === "off" ? "Think: Off" : "Think: Auto";
-  }
-}
-
 async function startNewChatFromShell() {
   if (generation) return;
   if (activeModeTab !== "chat") {
@@ -2805,70 +2563,6 @@ async function startNewChatFromShell() {
 
 function setupShellControls() {
   el("new-chat-btn")?.addEventListener("click", () => void startNewChatFromShell());
-  el("theme-toggle-btn")?.addEventListener("click", () => toggleTheme());
-  el("sidebar-settings-btn")?.addEventListener("click", () => openSettingsDialog("generation"));
-  el("topbar-settings-btn")?.addEventListener("click", () => openSettingsDialog("generation"));
-  el("models-dir-badge")?.addEventListener("click", () => openSettingsDialog("local"));
-  el("sidebar-ram-btn")?.addEventListener("click", () => {
-    modeTabController?.activateById("tab-model-check", false);
-    if (window.matchMedia?.("(max-width: 54em)").matches) setSidebarOpen(false);
-  });
-  el("empty-model-pill")?.addEventListener("click", () => {
-    modeTabController?.activateById("tab-model-check", false);
-  });
-
-  el("topbar-export-btn")?.addEventListener("click", () => {
-    void onAction({ name: "export_chat", surfaceId: "chat", sourceComponentId: "topbar_export", context: {} });
-  });
-  el("topbar-clear-btn")?.addEventListener("click", () => {
-    void onAction({ name: "clear", surfaceId: "chat", sourceComponentId: "topbar_clear", context: {} });
-  });
-
-  const searchInput = el("sidebar-chat-search");
-  searchInput?.addEventListener("input", event => {
-    const query = event.target.value ?? "";
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      void dispatchServerAction("filter_chats", "models", "sidebar_chat_search", { chat_search: query }).catch(
-        () => {},
-      );
-    }, 180);
-  });
-
-  el("composer-send-btn")?.addEventListener("click", () => {
-    if (generation) return;
-    stopVoiceDictation();
-    const input = el("composer-input");
-    void onAction({
-      name: "send",
-      surfaceId: "chat",
-      sourceComponentId: "composer_send",
-      context: { prompt: input?.value ?? "" },
-    });
-  });
-  el("composer-stop-btn")?.addEventListener("click", () => generation?.abort());
-  el("composer-regen-btn")?.addEventListener("click", () => {
-    if (generation) return;
-    void onAction({
-      name: "regenerate",
-      surfaceId: "chat",
-      sourceComponentId: "composer_regen",
-      context: {},
-    });
-  });
-  el("composer-think-btn")?.addEventListener("click", () => {
-    const raw = getData("models", "/thinking_mode");
-    const current = Array.isArray(raw) ? raw[0] : raw || "auto";
-    const next = current === "auto" ? "on" : current === "on" ? "off" : "auto";
-    void dispatchServerAction("update_params", "models", "composer_think", {
-      thinking_mode: [next],
-    })
-      .then(() => {
-        syncComposerThinkingLabel();
-        announceStatus(`Reasoning mode: ${next}`);
-      })
-      .catch(err => announceStatus(`Error: ${err.message}`));
-  });
 }
 
 function stopVoiceDictation() {
@@ -2880,56 +2574,68 @@ function stopVoiceDictation() {
     }
   }
   speechActive = false;
-  const btn = el("voice-dictate-btn");
-  if (btn) btn.setAttribute("aria-pressed", "false");
+  if (workSurfaceId === "chat" && processor.getSurface("chat")) {
+    void updateData("chat", "/voice_active", false).catch(() => {});
+  }
+}
+
+function toggleVoiceDictation() {
+  const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Ctor) return;
+  if (speechActive) {
+    stopVoiceDictation();
+    return;
+  }
+  try {
+    const rec = new Ctor();
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.lang = navigator.language || "en-US";
+    rec.onresult = event => {
+      const input = el("composer-input");
+      if (!input) return;
+      let transcript = "";
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        if (event.results[i].isFinal) {
+          transcript += event.results[i][0].transcript;
+        }
+      }
+      if (transcript.trim()) {
+        input.value = input.value ? `${input.value.trimEnd()} ${transcript.trim()}` : transcript.trim();
+        input.focus();
+      }
+    };
+    rec.onend = () => {
+      speechActive = false;
+      if (processor.getSurface("chat")) {
+        void updateData("chat", "/voice_active", false).catch(() => {});
+      }
+    };
+    rec.onerror = () => {
+      speechActive = false;
+      if (processor.getSurface("chat")) {
+        void updateData("chat", "/voice_active", false).catch(() => {});
+      }
+    };
+    speechRecognition = rec;
+    speechActive = true;
+    if (processor.getSurface("chat")) {
+      void updateData("chat", "/voice_active", true).catch(() => {});
+    }
+    rec.start();
+  } catch {
+    speechActive = false;
+    if (processor.getSurface("chat")) {
+      void updateData("chat", "/voice_active", false).catch(() => {});
+    }
+  }
 }
 
 function setupVoiceDictation() {
-  const btn = el("voice-dictate-btn");
   const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!btn || !Ctor) return;
-  btn.hidden = false;
-  btn.addEventListener("click", () => {
-    if (speechActive) {
-      stopVoiceDictation();
-      return;
-    }
-    try {
-      const rec = new Ctor();
-      rec.continuous = true;
-      rec.interimResults = false;
-      rec.lang = navigator.language || "en-US";
-      rec.onresult = event => {
-        const input = el("composer-input");
-        if (!input) return;
-        let transcript = "";
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {
-          if (event.results[i].isFinal) {
-            transcript += event.results[i][0].transcript;
-          }
-        }
-        if (transcript.trim()) {
-          input.value = input.value ? `${input.value.trimEnd()} ${transcript.trim()}` : transcript.trim();
-          input.focus();
-        }
-      };
-      rec.onend = () => {
-        speechActive = false;
-        btn.setAttribute("aria-pressed", "false");
-      };
-      rec.onerror = () => {
-        speechActive = false;
-        btn.setAttribute("aria-pressed", "false");
-      };
-      speechRecognition = rec;
-      speechActive = true;
-      btn.setAttribute("aria-pressed", "true");
-      rec.start();
-    } catch {
-      speechActive = false;
-      btn.setAttribute("aria-pressed", "false");
-    }
-  });
+  if (workSurfaceId === "chat" && processor.getSurface("chat")) {
+    void updateData("chat", "/voice_supported", Boolean(Ctor)).catch(() => {});
+  }
 }
 
 function syncSettingsControlsFromModel() {
@@ -3196,7 +2902,6 @@ function setupSettingsDialog() {
     void dispatchServerAction("reset_params", "models", "settings_reset", {})
       .then(() => {
         syncSettingsControlsFromModel();
-        syncComposerThinkingLabel();
         announceStatus("Reset conversation settings to defaults.");
       })
       .catch(err => announceStatus(`Error: ${err.message}`));
@@ -3214,7 +2919,6 @@ function setupSettingsDialog() {
     };
     void dispatchServerAction("update_params", "models", "settings_save", context)
       .then(() => {
-        syncComposerThinkingLabel();
         dialog.close();
         announceStatus("Saved conversation settings.");
       })
@@ -3392,25 +3096,17 @@ async function initialize() {
   initTheme();
   attachGlobalHandlers();
 
-  const surfaces = await json("/api/surface");
+  const capabilities = processor.getRendererCapabilities({ versions: ["1.0"] });
+  const surfaces = await json("/api/surface", undefined, undefined, {
+    headers: { "X-A2UI-Capabilities": JSON.stringify(capabilities) },
+  });
   await applyMessages(surfaces);
 
-  for (const msg of surfaces) {
-    const id = msg.createSurface?.surfaceId;
-    if (!id) continue;
-    mountSurface(id);
-    if (id === "chat" || id === "workspace") {
-      workSurfaceId = id;
-    }
-  }
-
   const isChat = workSurfaceId === "chat";
-  el("workspace-topbar").hidden = !isChat;
+  el("workspace-topbar").hidden = false;
   el("mode-tabs").hidden = !isChat;
-  el("sidebar-chats-section").hidden = !isChat;
   el("new-chat-btn").hidden = !isChat;
-  el("sidebar-settings-btn").hidden = !isChat;
-  el("models").hidden = isChat;
+  el("models").classList.toggle("is-workspace-mode", !isChat);
   el("chat-stage").hidden = !isChat || activeModeTab !== "chat";
   el("doc-parser-stage").hidden = !isChat || activeModeTab !== "doc-parser";
   el("model-check-stage").hidden = !isChat || activeModeTab !== "model-check";
@@ -3419,6 +3115,11 @@ async function initialize() {
 
   bindReactiveSelections();
   if (isChat) {
+    setupVoiceDictation();
+    const collapsed = el("app-body")?.classList.contains("sidebar-collapsed");
+    if (processor.getSurface("header")) {
+      void updateData("header", "/sidebar_collapsed", Boolean(collapsed)).catch(() => {});
+    }
     requestAnimationFrame(() => bindTranscriptScroller());
     syncDocumentTitle();
     void fetchModelInspect(false);

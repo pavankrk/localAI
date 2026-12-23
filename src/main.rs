@@ -377,11 +377,27 @@ impl App {
             ));
         }
         if self.project.is_none() {
-            patches.push(a2ui::update_data(
-                "chat",
-                "/context_meter",
-                json!(self.context_meter_text()),
-            ));
+            let ctx_text = self.context_meter_text();
+            let model_dir_str = if self.remote.is_some() {
+                String::new()
+            } else {
+                self.model_dir().display().to_string()
+            };
+            patches.extend([
+                a2ui::update_data("models", "/loaded_model", json!(loaded.as_deref().unwrap_or(""))),
+                a2ui::update_data("models", "/loading_model", json!(loading.as_deref().unwrap_or(""))),
+                a2ui::update_data("models", "/active_model", json!(active.as_deref().unwrap_or(""))),
+                a2ui::update_data("models", "/memory_bytes", json!(memory_bytes.unwrap_or(0))),
+                a2ui::update_data("header", "/selected_model", json!(selected.as_deref().unwrap_or(""))),
+                a2ui::update_data("header", "/loaded_model", json!(loaded.as_deref().unwrap_or(""))),
+                a2ui::update_data("header", "/loading_model", json!(loading.as_deref().unwrap_or(""))),
+                a2ui::update_data("header", "/active_model", json!(active.as_deref().unwrap_or(""))),
+                a2ui::update_data("header", "/memory_bytes", json!(memory_bytes.unwrap_or(0))),
+                a2ui::update_data("header", "/generating", json!(active.is_some() || loading.is_some())),
+                a2ui::update_data("header", "/context_meter", json!(ctx_text)),
+                a2ui::update_data("header", "/model_dir", json!(model_dir_str)),
+                a2ui::update_data("chat", "/context_meter", json!(ctx_text)),
+            ]);
         }
         patches
     }
@@ -1849,12 +1865,17 @@ fn sync_session_patches(app: &App) -> Vec<Value> {
         a2ui::update_data("models", "/thinking_mode", json!([session.thinking_mode])),
     ];
     if app.project.is_none() {
+        let ctx_text = app.context_meter_text();
         patches.extend([
+            a2ui::update_data("header", "/has_messages", json!(!session.messages.is_empty())),
+            a2ui::update_data("header", "/context_meter", json!(ctx_text)),
+            a2ui::update_data("header", "/selected_model", json!(session.model.as_deref().unwrap_or(""))),
             a2ui::update_data("chat", "/session_header", json!(a2ui::session_header_text(&session))),
-            a2ui::update_data("chat", "/context_meter", json!(app.context_meter_text())),
+            a2ui::update_data("chat", "/context_meter", json!(ctx_text)),
             a2ui::update_data("chat", "/messages", session.messages_json()),
             a2ui::update_data("chat", "/can_regenerate", json!(session.can_regenerate())),
             a2ui::update_data("chat", "/prompt", json!("")),
+            a2ui::update_data("chat", "/thinking_mode", json!(session.thinking_mode)),
             a2ui::update_data("chat", "/activity", json!("Ready · Enter to send · Shift+Enter for newline")),
         ]);
     }
@@ -1871,13 +1892,39 @@ async fn rebuild_sidebar_message(app: &Arc<App>) -> (Value, String, usize) {
         sessions.session_options_filtered(&query)
     };
     let count = infos.len();
-    let components = a2ui::build_models_components(
+    if app.project.is_some() {
+        let components = a2ui::build_models_components(
+            &infos,
+            app.remote.is_some(),
+            true,
+            session_options,
+        );
+        (a2ui::update_components("models", components), warning, count)
+    } else {
+        (
+            a2ui::update_data("header", "/models", json!(a2ui::model_picker_items(&infos))),
+            warning,
+            count,
+        )
+    }
+}
+
+async fn selected_model_meta_patches(app: &Arc<App>) -> Vec<Value> {
+    if app.project.is_some() {
+        return Vec::new();
+    }
+    let (infos, _) = app.model_infos().await;
+    let selected = app.sessions.lock().unwrap().selected_model();
+    let (label, fit, kind) = a2ui::selected_model_empty_meta(
+        selected.as_deref(),
         &infos,
-        app.remote.is_some(),
-        app.project.is_some(),
-        session_options,
+        models::host_total_memory_bytes(),
     );
-    (a2ui::update_components("models", components), warning, count)
+    vec![
+        a2ui::update_data("chat", "/selected_model_label", json!(label)),
+        a2ui::update_data("chat", "/selected_model_fit", json!(fit)),
+        a2ui::update_data("chat", "/selected_model_kind", json!(kind)),
+    ]
 }
 
 async fn a2ui_action(
@@ -1920,6 +1967,7 @@ async fn a2ui_action(
                     "/session_header",
                     json!(a2ui::session_header_text(&session)),
                 ));
+                messages.extend(selected_model_meta_patches(&app).await);
             }
         }
         "load" => {
@@ -1950,6 +1998,7 @@ async fn a2ui_action(
                     "/session_header",
                     json!(a2ui::session_header_text(&session)),
                 ));
+                messages.extend(selected_model_meta_patches(&app).await);
             }
         }
         "refresh" => {
@@ -2274,6 +2323,10 @@ async fn a2ui_action(
                 sessions.update_params(system, tokens, temperature);
                 sessions.update_advanced_params(top_p, repetition_penalty, seed, thinking_mode);
             }
+            if app.project.is_none() {
+                let mode = app.sessions.lock().unwrap().active().thinking_mode.clone();
+                messages.push(a2ui::update_data("chat", "/thinking_mode", json!(mode)));
+            }
             messages.push(a2ui::update_data(
                 "models",
                 "/tune_note",
@@ -2299,6 +2352,13 @@ async fn a2ui_action(
                 "/thinking_mode",
                 json!([session.thinking_mode]),
             ));
+            if app.project.is_none() {
+                messages.push(a2ui::update_data(
+                    "chat",
+                    "/thinking_mode",
+                    json!(session.thinking_mode),
+                ));
+            }
             messages.push(a2ui::update_data(
                 "models",
                 "/tune_note",
@@ -2492,6 +2552,8 @@ async fn a2ui_chat(
         // 1. Immediately push A2UI surface state updates for the new user + assistant bubble
         yield line(sidebar_update);
         yield line(a2ui::update_data("models", "/sessions", json!(summaries)));
+        yield line(a2ui::update_data("header", "/has_messages", json!(true)));
+        yield line(a2ui::update_data("header", "/generating", json!(true)));
         yield line(a2ui::update_data("chat", "/prompt", json!("")));
         yield line(a2ui::update_data("chat", "/session_header", json!(a2ui::session_header_text(&session_snapshot))));
         yield line(a2ui::update_data("chat", "/messages", session_snapshot.messages_json()));
@@ -2767,6 +2829,7 @@ async fn a2ui_chat(
             yield line(a2ui::update_data("chat", "/generating", json!(false)));
             yield line(a2ui::update_data("chat", "/can_regenerate", json!(active.can_regenerate())));
             yield line(a2ui::update_data("chat", "/activity", json!(format!("Error: {err}"))));
+            yield line(a2ui::update_data("header", "/generating", json!(false)));
         } else if finished {
             if let Some(ref mut inf) = inference {
                 inf.completed = true;
@@ -2787,13 +2850,16 @@ async fn a2ui_chat(
                 );
             }
             guard.finalized = true;
+            let ctx_text = app.context_meter_text();
             yield line(a2ui::update_data("chat", &content_path, json!(guard.answer)));
             yield line(a2ui::update_data("chat", &display_content_path, json!(guard.answer)));
             yield line(a2ui::update_data("chat", &meta_path, json!(summary)));
             yield line(a2ui::update_data("chat", "/generating", json!(false)));
             yield line(a2ui::update_data("chat", "/can_regenerate", json!(true)));
             yield line(a2ui::update_data("chat", "/activity", json!(summary)));
-            yield line(a2ui::update_data("chat", "/context_meter", json!(app.context_meter_text())));
+            yield line(a2ui::update_data("chat", "/context_meter", json!(ctx_text)));
+            yield line(a2ui::update_data("header", "/generating", json!(false)));
+            yield line(a2ui::update_data("header", "/context_meter", json!(ctx_text)));
         } else {
             app.sessions.lock().unwrap().abort_empty_turn(
                 &session_id,
@@ -2807,6 +2873,7 @@ async fn a2ui_chat(
             yield line(a2ui::update_data("chat", "/generating", json!(false)));
             yield line(a2ui::update_data("chat", "/can_regenerate", json!(active.can_regenerate())));
             yield line(a2ui::update_data("chat", "/activity", json!("Inference ended before a completion event.")));
+            yield line(a2ui::update_data("header", "/generating", json!(false)));
         }
 
         // Release active flag & push final runtime telemetry

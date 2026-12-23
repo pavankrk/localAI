@@ -5,6 +5,9 @@ export async function request(path, payload, signal, extra = {}) {
     body: JSON.stringify(payload),
     signal,
   };
+  if (extra.headers) {
+    options.headers = { ...(options.headers ?? {}), ...extra.headers };
+  }
   if (extra.priority) {
     options.priority = extra.priority;
   }

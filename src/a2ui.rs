@@ -8,11 +8,10 @@ use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 pub const CATALOG_ID: &str = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
+pub const LOCAL_AI_CATALOG_ID: &str = "https://localai.dev/a2ui/v1/catalog.json";
 const VERSION: &str = "1.0";
 
 // Clean 24x24 Material SVG path data so A2UI Icon components work 100% offline.
-const ICON_SEND: &str = "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z";
-const ICON_STOP: &str = "M6 6h12v12H6z";
 const ICON_ADD: &str = "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z";
 const ICON_REFRESH: &str = "M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z";
 const ICON_THEME: &str = "M12 3a9 9 0 109 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 01-4.4 2.26 5.403 5.403 0 01-3.14-9.8c-.44-.06-.9-.1-1.36-.1z";
@@ -55,16 +54,79 @@ pub fn update_components(surface_id: &str, components: Vec<Value>) -> Value {
     })
 }
 
-fn create_surface(surface_id: &str, components: Vec<Value>, data_model: Value) -> Value {
+fn create_surface_with_catalog(
+    surface_id: &str,
+    catalog_id: &str,
+    components: Vec<Value>,
+    data_model: Value,
+) -> Value {
     json!({
         "version": VERSION,
         "createSurface": {
             "surfaceId": surface_id,
-            "catalogId": CATALOG_ID,
+            "catalogId": catalog_id,
             "components": components,
             "dataModel": data_model
         }
     })
+}
+
+fn create_surface(surface_id: &str, components: Vec<Value>, data_model: Value) -> Value {
+    create_surface_with_catalog(surface_id, CATALOG_ID, components, data_model)
+}
+
+pub fn model_picker_items(infos: &[ModelInfo]) -> Vec<Value> {
+    infos
+        .iter()
+        .map(|info| {
+            let mut item = json!({
+                "name": info.name,
+                "backend": info.backend,
+                "kind": info.kind,
+                "quantization_label": info.quantization_bits.map(|b| format!("{b}-bit")).unwrap_or_default(),
+            });
+            if info.backend == "ollama" {
+                item["ollama_name"] = json!(info.name.strip_prefix("ollama:").unwrap_or(&info.name));
+            }
+            item
+        })
+        .collect()
+}
+
+pub fn selected_model_empty_meta(
+    selected: Option<&str>,
+    infos: &[ModelInfo],
+    host_ram: Option<u64>,
+) -> (String, String, String) {
+    let Some(name) = selected else {
+        return (String::new(), String::new(), String::new());
+    };
+    let info = infos.iter().find(|i| i.name == name);
+    let display = if let Some(tag) = name.strip_prefix("ollama:") {
+        tag.to_owned()
+    } else {
+        name.to_owned()
+    };
+    let Some(info) = info else {
+        return (display, String::new(), String::new());
+    };
+    let provider = match info.backend {
+        "ollama" => "Ollama",
+        "hf_vlm_server" => "HF",
+        _ => "MLX",
+    };
+    let label = format!("{display} · {provider}");
+    let fit = if info.size_bytes > 0 {
+        let (ram_fit, ram_fit_label) = models::classify_ram_fit(info.size_bytes, host_ram);
+        if ram_fit == "unknown" {
+            String::new()
+        } else {
+            ram_fit_label
+        }
+    } else {
+        String::new()
+    };
+    (label, fit, info.kind.to_owned())
 }
 
 fn text(id: &str, value: Value, variant: &str) -> Value {
@@ -630,47 +692,71 @@ pub fn build_models_components(
     components
 }
 
+pub fn build_chat_header_surface(data_model: Value) -> Value {
+    let components = vec![json!({
+        "id": "root",
+        "component": "LocalTopbar",
+        "selectedModel": path("/selected_model"),
+        "loadedModel": path("/loaded_model"),
+        "loadingModel": path("/loading_model"),
+        "activeModel": path("/active_model"),
+        "memoryBytes": path("/memory_bytes"),
+        "models": path("/models"),
+        "remote": path("/remote"),
+        "generating": path("/generating"),
+        "hasMessages": path("/has_messages"),
+        "contextMeter": path("/context_meter"),
+        "modelDir": path("/model_dir"),
+        "activeTab": path("/active_tab"),
+        "sidebarCollapsed": path("/sidebar_collapsed")
+    })];
+    create_surface_with_catalog("header", LOCAL_AI_CATALOG_ID, components, data_model)
+}
+
+pub fn build_chat_models_components() -> Vec<Value> {
+    vec![
+        json!({
+            "id": "chat_history",
+            "component": "LocalChatHistory",
+            "sessions": path("/sessions"),
+            "activeSessionId": path("/session_id"),
+            "searchQuery": path("/chat_search"),
+            "generating": path("/generating")
+        }),
+        json!({
+            "id": "sidebar_footer",
+            "component": "LocalSidebarFooter",
+            "hostMemoryBytes": path("/host_memory_bytes"),
+            "loadedModel": path("/loaded_model"),
+            "loadingModel": path("/loading_model"),
+            "activeModel": path("/active_model"),
+            "memoryBytes": path("/memory_bytes")
+        }),
+        column("root", &["chat_history", "sidebar_footer"]),
+    ]
+}
+
 pub fn build_chat_surface(
     session: &ChatSession,
     max_context_tokens: Option<u64>,
     memory_bytes: Option<u64>,
+    selected_model_label: &str,
+    selected_model_fit: &str,
+    selected_model_kind: &str,
 ) -> Value {
     let mut components = vec![
-        // Chat top bar
-        text("session_header", path("/session_header"), "body"),
-        text("context_meter", path("/context_meter"), "caption"),
-        column("chat_header_left", &["session_header", "context_meter"]),
+        // Empty state (hidden when messages exist)
+        json!({
+            "id": "chat_empty",
+            "component": "LocalChatEmpty",
+            "messages": path("/messages"),
+            "modelLabel": path("/selected_model_label"),
+            "modelFit": path("/selected_model_fit")
+        }),
+        // Conversation transcript rendered natively via A2UI List + Card template
+        text("msg_author", path("author"), "caption"),
+        text("msg_meta", path("meta"), "caption"),
     ];
-    push_button(
-        &mut components,
-        "export_chat",
-        "Export .md",
-        "borderless",
-        "export_chat",
-        Map::new(),
-        None,
-    );
-    push_button(
-        &mut components,
-        "clear",
-        "Clear",
-        "borderless",
-        "clear",
-        Map::new(),
-        Some(not_check("/generating")),
-    );
-    components.push(row("chat_header_actions", &["export_chat", "clear"], "end", "center"));
-    components.push(row(
-        "chat_header",
-        &["chat_header_left", "chat_header_actions"],
-        "spaceBetween",
-        "center",
-    ));
-    components.push(divider("chat_top_divider"));
-
-    // Conversation transcript rendered natively via A2UI List + Card template
-    components.push(text("msg_author", path("author"), "caption"));
-    components.push(text("msg_meta", path("meta"), "caption"));
     let mut copy_ctx = Map::new();
     copy_ctx.insert("content".into(), path("content"));
     push_button(
@@ -737,60 +823,28 @@ pub fn build_chat_surface(
         }
     }));
 
-    // Composer card
-    components.push(text_field(
-        "prompt",
-        "Message",
-        "Message your local MLX model… (Enter to send, Shift+Enter for newline)",
-        "longText",
-    ));
-    push_icon_button(
-        &mut components,
-        "send",
-        ICON_SEND,
-        "Send",
-        "primary",
-        "send",
-        ctx_paths(&["prompt"]),
-        Some(not_check("/generating")),
-    );
-    push_icon_button(
-        &mut components,
-        "stop",
-        ICON_STOP,
-        "Stop",
-        "default",
-        "stop",
-        Map::new(),
-        Some(truthy_check("/generating")),
-    );
-    push_button(
-        &mut components,
-        "regenerate",
-        "Regenerate",
-        "default",
-        "regenerate",
-        Map::new(),
-        Some(truthy_check("/can_regenerate")),
-    );
-    components.push(row("composer_buttons", &["send", "stop", "regenerate"], "start", "center"));
-    components.push(text("activity", path("/activity"), "caption"));
-    components.push(row(
-        "composer_footer",
-        &["composer_buttons", "activity"],
-        "spaceBetween",
-        "center",
-    ));
-    components.push(column("composer_col", &["prompt", "composer_footer"]));
-    components.push(card("composer_card", "composer_col", Some(json!("Message composer"))));
+    // Custom A2UI pill composer
+    components.push(json!({
+        "id": "chat_composer",
+        "component": "LocalChatComposer",
+        "generating": path("/generating"),
+        "canRegenerate": path("/can_regenerate"),
+        "activity": path("/activity"),
+        "thinkingMode": path("/thinking_mode"),
+        "selectedModelKind": path("/selected_model_kind"),
+        "attachments": path("/attachments"),
+        "voiceSupported": path("/voice_supported"),
+        "voiceActive": path("/voice_active")
+    }));
 
     components.push(column(
         "root",
-        &["chat_header", "chat_top_divider", "message_list", "composer_card"],
+        &["chat_empty", "message_list", "chat_composer"],
     ));
 
-    create_surface(
+    create_surface_with_catalog(
         "chat",
+        LOCAL_AI_CATALOG_ID,
         components,
         json!({
             "session_header": session_header_text(session),
@@ -799,7 +853,18 @@ pub fn build_chat_surface(
             "prompt": "",
             "generating": false,
             "can_regenerate": session.can_regenerate(),
-            "activity": "Ready · Enter to send · Shift+Enter for newline"
+            "activity": "Ready · Enter to send · Shift+Enter for newline",
+            "thinking_mode": session.thinking_mode,
+            "selected_model_label": selected_model_label,
+            "selected_model_fit": selected_model_fit,
+            "selected_model_kind": selected_model_kind,
+            "attachments": {
+                "images": [],
+                "files": [],
+                "error": ""
+            },
+            "voice_supported": false,
+            "voice_active": false
         }),
     )
 }
@@ -880,11 +945,17 @@ pub async fn surface(State(app): State<Arc<App>>) -> Result<Json<Vec<Value>>, Ap
     let active = app.active.lock().unwrap().clone();
     let download = app.download.lock().unwrap().clone();
     let memory_bytes = app.runtime_memory_bytes();
+    let host_ram = models::host_total_memory_bytes();
     let selected_max_ctx = selected
         .as_deref()
         .and_then(|name| infos.iter().find(|info| info.name == name))
         .and_then(|info| info.max_context_tokens);
     let is_workspace = app.project.is_some();
+    let model_dir_str = if app.remote.is_some() {
+        String::new()
+    } else {
+        app.model_dir().display().to_string()
+    };
 
     let mode_label = if is_workspace {
         "Rust Backend · Google A2UI 1.0 Workspace"
@@ -894,24 +965,49 @@ pub async fn surface(State(app): State<Arc<App>>) -> Result<Json<Vec<Value>>, Ap
         "Rust Backend · Apple Silicon MLX · Google A2UI 1.0"
     };
 
-    let header = build_header_surface(
-        mode_label,
-        format_header_pill(
-            selected.as_deref(),
-            loaded.as_deref(),
-            loading.as_deref(),
-            active.as_deref(),
-            memory_bytes,
-        ),
-        if warning.is_empty() {
-            format!("{} model(s) discovered", infos.len())
-        } else {
-            warning.clone()
-        },
+    let status_pill = format_header_pill(
+        selected.as_deref(),
+        loaded.as_deref(),
+        loading.as_deref(),
+        active.as_deref(),
+        memory_bytes,
     );
+    let banner = if warning.is_empty() {
+        format!("{} model(s) discovered", infos.len())
+    } else {
+        warning.clone()
+    };
 
-    let models_components =
-        build_models_components(&infos, app.remote.is_some(), is_workspace, session_options);
+    let header = if is_workspace {
+        build_header_surface(mode_label, status_pill, banner)
+    } else {
+        build_chat_header_surface(json!({
+            "status_pill": status_pill,
+            "banner": banner,
+            "selected_model": selected.as_deref().unwrap_or(""),
+            "loaded_model": loaded.as_deref().unwrap_or(""),
+            "loading_model": loading.as_deref().unwrap_or(""),
+            "active_model": active.as_deref().unwrap_or(""),
+            "memory_bytes": memory_bytes.unwrap_or(0),
+            "models": model_picker_items(&infos),
+            "remote": app.remote.is_some(),
+            "generating": active.is_some() || loading.is_some(),
+            "has_messages": !session_snapshot.messages.is_empty(),
+            "context_meter": format_context_meter(&session_snapshot, selected_max_ctx, memory_bytes),
+            "model_dir": model_dir_str,
+            "active_tab": "chat",
+            "sidebar_collapsed": false
+        }))
+    };
+
+    let (models_catalog_id, models_components) = if is_workspace {
+        (
+            CATALOG_ID,
+            build_models_components(&infos, app.remote.is_some(), true, session_options),
+        )
+    } else {
+        (LOCAL_AI_CATALOG_ID, build_chat_models_components())
+    };
 
     let models_hint = if infos.is_empty() {
         "No Safetensors checkpoints found yet. Download one below or click Refresh.".to_owned()
@@ -919,8 +1015,9 @@ pub async fn surface(State(app): State<Arc<App>>) -> Result<Json<Vec<Value>>, Ap
         format!("{} installed in {}", infos.len(), app.model_dir().display())
     };
 
-    let models_surface = create_surface(
+    let models_surface = create_surface_with_catalog(
         "models",
+        models_catalog_id,
         models_components,
         json!({
             "model": selected.iter().collect::<Vec<_>>(),
@@ -941,6 +1038,11 @@ pub async fn surface(State(app): State<Arc<App>>) -> Result<Json<Vec<Value>>, Ap
             ),
             "model_action": "",
             "has_loaded_model": loaded.is_some(),
+            "loaded_model": loaded.as_deref().unwrap_or(""),
+            "loading_model": loading.as_deref().unwrap_or(""),
+            "active_model": active.as_deref().unwrap_or(""),
+            "memory_bytes": memory_bytes.unwrap_or(0),
+            "host_memory_bytes": host_ram.unwrap_or(0),
             "generating": active.is_some() || loading.is_some(),
             "warning": warning,
             "chat_search": chat_search,
@@ -962,7 +1064,16 @@ pub async fn surface(State(app): State<Arc<App>>) -> Result<Json<Vec<Value>>, Ap
     let work_surface = if is_workspace {
         build_workspace_surface()
     } else {
-        build_chat_surface(&session_snapshot, selected_max_ctx, memory_bytes)
+        let (sel_label, sel_fit, sel_kind) =
+            selected_model_empty_meta(selected.as_deref(), &infos, host_ram);
+        build_chat_surface(
+            &session_snapshot,
+            selected_max_ctx,
+            memory_bytes,
+            &sel_label,
+            &sel_fit,
+            &sel_kind,
+        )
     };
 
     Ok(Json(vec![header, models_surface, work_surface]))

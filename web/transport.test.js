@@ -7,7 +7,10 @@ import {
   renderMarkdownToHtml,
   unwrapMarkdownFence,
 } from "./markdown.js";
-import { MessageProcessor, basicCatalog } from "@a2ui/web_core/v1_0";
+import { MessageProcessor, STRICT_VALIDATION } from "@a2ui/web_core";
+import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
+import { AgentToRendererMessageSchema } from "@a2ui/web_core/v1_0";
+import { LOCAL_AI_CATALOG_ID, localAiCatalog } from "./catalog.js";
 
 function stream(chunks) {
   return new ReadableStream({
@@ -223,4 +226,185 @@ test("normalizes OpenAI Harmony channel output into collapsible Reasoning + clea
   // Regular text and non-Harmony tags remain untouched
   assert.equal(normalizeHarmonyChannels("Keep <|custom|> token"), "Keep <|custom|> token");
   assert.equal(normalizeHarmonyChannels("Plain reply"), "Plain reply");
+});
+
+test("localAiCatalog registers custom v1.0 components and advertises capabilities", () => {
+  assert.equal(localAiCatalog.protocolVersion, "1.0");
+  for (const name of [
+    "LocalTopbar",
+    "LocalChatHistory",
+    "LocalSidebarFooter",
+    "LocalChatEmpty",
+    "LocalChatComposer",
+    "List",
+    "Card",
+    "Text",
+    "Button",
+  ]) {
+    assert.equal(localAiCatalog.components.has(name), true, `missing component ${name}`);
+  }
+  const processor = new MessageProcessor([basicCatalog, localAiCatalog], () => {}, {
+    version: "1.0",
+    validationConfig: STRICT_VALIDATION,
+  });
+  const caps = processor.getRendererCapabilities({ versions: ["1.0"] });
+  assert.deepEqual(caps["1.0"].supportedCatalogIds, [basicCatalog.id, LOCAL_AI_CATALOG_ID]);
+});
+
+test("processes custom catalog chat surfaces with STRICT_VALIDATION and lifecycle hooks", async () => {
+  const created = [];
+  const deleted = [];
+  const warnings = [];
+  const errors = [];
+
+  const processor = new MessageProcessor([basicCatalog, localAiCatalog], () => {}, {
+    version: "1.0",
+    validationConfig: STRICT_VALIDATION,
+    errorHandler: err => errors.push(err),
+  });
+  processor.onSurfaceCreated(surface => {
+    created.push(surface.id);
+    surface.onWarning.subscribe(w => warnings.push(w));
+  });
+  processor.onSurfaceDeleted(id => deleted.push(id));
+
+  const messages = [
+    {
+      version: "1.0",
+      createSurface: {
+        surfaceId: "header",
+        catalogId: LOCAL_AI_CATALOG_ID,
+        components: [
+          {
+            id: "root",
+            component: "LocalTopbar",
+            selectedModel: { "@path": "/selected_model" },
+            loadedModel: { "@path": "/loaded_model" },
+            loadingModel: { "@path": "/loading_model" },
+            activeModel: { "@path": "/active_model" },
+            memoryBytes: { "@path": "/memory_bytes" },
+            models: { "@path": "/models" },
+            remote: { "@path": "/remote" },
+            generating: { "@path": "/generating" },
+            hasMessages: { "@path": "/has_messages" },
+            contextMeter: { "@path": "/context_meter" },
+            modelDir: { "@path": "/model_dir" },
+            activeTab: { "@path": "/active_tab" },
+            sidebarCollapsed: { "@path": "/sidebar_collapsed" },
+          },
+        ],
+        dataModel: {
+          selected_model: "Llama-3.2-3B",
+          loaded_model: "",
+          loading_model: "",
+          active_model: "",
+          memory_bytes: 0,
+          models: [{ name: "Llama-3.2-3B", backend: "mlx_lm.server", kind: "LM", quantization_label: "4-bit" }],
+          remote: false,
+          generating: false,
+          has_messages: false,
+          context_meter: "Context: 0 tok",
+          model_dir: "/tmp/models",
+          active_tab: "chat",
+          sidebar_collapsed: false,
+        },
+      },
+    },
+    {
+      version: "1.0",
+      createSurface: {
+        surfaceId: "models",
+        catalogId: LOCAL_AI_CATALOG_ID,
+        components: [
+          {
+            id: "chat_history",
+            component: "LocalChatHistory",
+            sessions: { "@path": "/sessions" },
+            activeSessionId: { "@path": "/session_id" },
+            searchQuery: { "@path": "/chat_search" },
+            generating: { "@path": "/generating" },
+          },
+          {
+            id: "sidebar_footer",
+            component: "LocalSidebarFooter",
+            hostMemoryBytes: { "@path": "/host_memory_bytes" },
+            loadedModel: { "@path": "/loaded_model" },
+            loadingModel: { "@path": "/loading_model" },
+            activeModel: { "@path": "/active_model" },
+            memoryBytes: { "@path": "/memory_bytes" },
+          },
+          { id: "root", component: "Column", children: ["chat_history", "sidebar_footer"] },
+        ],
+        dataModel: {
+          sessions: [{ id: "s1", title: "New chat", message_count: 0 }],
+          session_id: ["s1"],
+          chat_search: "",
+          generating: false,
+          host_memory_bytes: 24 * 1024 ** 3,
+          loaded_model: "",
+          loading_model: "",
+          active_model: "",
+          memory_bytes: 0,
+        },
+      },
+    },
+    {
+      version: "1.0",
+      createSurface: {
+        surfaceId: "chat",
+        catalogId: LOCAL_AI_CATALOG_ID,
+        components: [
+          {
+            id: "chat_empty",
+            component: "LocalChatEmpty",
+            messages: { "@path": "/messages" },
+            modelLabel: { "@path": "/selected_model_label" },
+            modelFit: { "@path": "/selected_model_fit" },
+          },
+          { id: "msg_body", component: "Text", text: { "@path": "display_content" }, variant: "body" },
+          { id: "msg_card", component: "Card", child: "msg_body" },
+          { id: "message_list", component: "List", children: { path: "/messages", componentId: "msg_card" } },
+          {
+            id: "chat_composer",
+            component: "LocalChatComposer",
+            generating: { "@path": "/generating" },
+            canRegenerate: { "@path": "/can_regenerate" },
+            activity: { "@path": "/activity" },
+            thinkingMode: { "@path": "/thinking_mode" },
+            selectedModelKind: { "@path": "/selected_model_kind" },
+            attachments: { "@path": "/attachments" },
+            voiceSupported: { "@path": "/voice_supported" },
+            voiceActive: { "@path": "/voice_active" },
+          },
+          { id: "root", component: "Column", children: ["chat_empty", "message_list", "chat_composer"] },
+        ],
+        dataModel: {
+          messages: [],
+          selected_model_label: "Llama-3.2-3B · MLX",
+          selected_model_fit: "Fits easily",
+          generating: false,
+          can_regenerate: false,
+          activity: "Ready",
+          thinking_mode: "auto",
+          selected_model_kind: "LM",
+          attachments: { images: [], files: [], error: "" },
+          voice_supported: false,
+          voice_active: false,
+        },
+      },
+    },
+  ];
+
+  for (const msg of messages) {
+    const parsed = AgentToRendererMessageSchema.safeParse(msg);
+    assert.equal(parsed.success, true, parsed.error?.message);
+  }
+
+  await processor.processMessagesAsync(messages);
+  assert.deepEqual(created, ["header", "models", "chat"]);
+  assert.equal(errors.length, 0);
+  assert.equal(warnings.length, 0);
+
+  await processor.processMessagesAsync([{ version: "1.0", deleteSurface: { surfaceId: "header" } }]);
+  assert.deepEqual(deleted, ["header"]);
 });
