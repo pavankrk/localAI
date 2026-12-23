@@ -29,10 +29,16 @@
         <a href="#models">Models</a>
         <a href="#api">Local API</a>
         <a href="#install">Install</a>
+        <a href="#releases">Release Notes</a>
         <a href="#faq">FAQ</a>
       </nav>
 
       <div class="header-actions">
+        <a href="https://github.com/pavankrk/localAI" class="icon-btn" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository" title="View on GitHub">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"></path>
+          </svg>
+        </a>
         <button type="button" id="landing-theme-toggle" class="icon-btn" aria-label="Switch light or dark theme" title="Switch theme">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
@@ -53,9 +59,14 @@
           Run open-weight MLX, Hugging Face, and Ollama models locally on unified memory — with streaming chat, vision, PDF document parsing, live model diagnostics, and a built-in OpenAI API.
         </p>
         <div class="hero-ctas">
-          <a href="#install" class="btn btn-primary">Download .dmg (Apple Silicon)</a>
-          <a href="#install" class="btn btn-secondary">Build Installer</a>
-          <a href="#api" class="btn btn-ghost">Explore /v1 API</a>
+          <a href="https://github.com/pavankrk/localAI/releases" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Download .dmg (Apple Silicon)</a>
+          <a href="https://github.com/pavankrk/localAI" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"></path>
+            </svg>
+            <span>View on GitHub</span>
+          </a>
+          <a href="#install" class="btn btn-ghost">Build Installer</a>
         </div>
         <p class="hero-specs">macOS 13+ · Apple Silicon M1–M4 · 100% Offline · No Account Required</p>
 
@@ -357,9 +368,9 @@ console.log((await res.json()).choices[0].message.content);</code></pre>
 
           <article class="install-card">
             <h3>2. Run Directly from Source</h3>
-            <p>Builds the UI automatically on change and launches at <code>http://127.0.0.1:8765</code>.</p>
+            <p>Clone from GitHub and launch at <code>http://127.0.0.1:8765</code> (UI builds automatically).</p>
             <div class="cmd-box">
-              <code id="cmd-run">./run.sh</code>
+              <code id="cmd-run">git clone https://github.com/pavankrk/localAI.git &amp;&amp; cd localAI &amp;&amp; ./run.sh</code>
               <button type="button" class="copy-chip copy-btn" data-copy-id="cmd-run">Copy</button>
             </div>
           </article>
@@ -376,7 +387,69 @@ console.log((await res.json()).choices[0].message.content);</code></pre>
       </div>
     </section>
 
-    <section id="faq" class="section">
+    <section id="releases" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Release notes.</h2>
+          <p>Latest updates and milestones from <a href="https://github.com/pavankrk/localAI/releases" target="_blank" rel="noopener noreferrer">github.com/pavankrk/localAI/releases</a>.</p>
+        </div>
+
+        <article class="release-card" aria-labelledby="release-v0-1-0">
+          <div class="release-head">
+            <div class="release-title-group">
+              <h3 id="release-v0-1-0" class="release-version">v0.1.0</h3>
+              <span class="pill-ok">Latest</span>
+              <span class="pill-neutral">Apple Silicon macOS</span>
+            </div>
+            <time class="release-date" datetime="2026-12-23">December 2026</time>
+          </div>
+
+          <div class="release-grid">
+            <div class="release-group">
+              <h4>macOS UI &amp; Chat</h4>
+              <ul class="release-list">
+                <li>Edge-to-edge monochrome macOS workspace with light/dark theme support and collapsible sidebar.</li>
+                <li>Searchable conversation history with inline rename/delete and auto-generated chat titles.</li>
+                <li>Floating pill composer with file/image attachments, optional voice dictation, and quick <code>Think: Auto/On/Off</code> toggle.</li>
+                <li>Automatic collapsible folding for <code>&lt;think&gt;</code> blocks and OpenAI Harmony (<code>&lt;|channel|&gt;</code>) reasoning tokens.</li>
+              </ul>
+            </div>
+
+            <div class="release-group">
+              <h4>Unified Local Engines &amp; Diagnostics</h4>
+              <ul class="release-list">
+                <li>Run MLX LM, MLX VLM (<code>mlx-vlm&gt;=0.8.4</code>), custom Hugging Face PyTorch models (<code>Patram1.5-7B</code>, <code>AgriParam</code>), and Ollama models in one app.</li>
+                <li>Models Hub with Apple Silicon unified RAM fit badges, environment checks, skipped-folder diagnostics, and live tok/s smoke tests.</li>
+                <li>Hugging Face read-token login and catalog downloads matched to your Mac's memory.</li>
+              </ul>
+            </div>
+
+            <div class="release-group">
+              <h4>Document Parser</h4>
+              <ul class="release-list">
+                <li>Multi-page PDF and image parsing with Markdown, Plain Text / OCR, JSON, HTML, Table, and Key-Value extraction.</li>
+                <li>Granite Docling DocLang/OTSL conversion to clean Markdown tables and streaming output preview.</li>
+              </ul>
+            </div>
+
+            <div class="release-group">
+              <h4>Local Config, OpenAI API &amp; Installer</h4>
+              <ul class="release-list">
+                <li>Persisted <strong>Settings → Local &amp; API</strong> for model directories, Python interpreters, Ollama URL, and API toggle.</li>
+                <li>Built-in <code>GET /v1/models</code> and <code>POST /v1/chat/completions</code> (JSON + SSE streaming) reusing warm loaded runtimes.</li>
+                <li>Self-contained <code>./scripts/build-installer.sh</code> producing <code>Local AI.app</code>, <code>.dmg</code>, <code>.pkg</code>, and <code>SHA256SUMS.txt</code>.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="release-footer">
+            <a href="https://github.com/pavankrk/localAI/releases" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">View all releases on GitHub →</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="faq" class="section section-alt">
       <div class="container faq-wrap">
         <div class="section-head">
           <h2>Frequently asked questions.</h2>
@@ -411,7 +484,11 @@ console.log((await res.json()).choices[0].message.content);</code></pre>
   <footer class="site-footer">
     <div class="container footer-inner">
       <p><strong>Local AI</strong> · Open-source local AI for Apple Silicon · Built in Rust</p>
-      <p class="footer-note">Nothing leaves your Mac.</p>
+      <nav class="footer-links" aria-label="Project links">
+        <a href="https://github.com/pavankrk/localAI" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/pavankrk/localAI/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/pavankrk/localAI/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+      </nav>
     </div>
   </footer>
 
