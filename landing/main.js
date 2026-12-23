@@ -125,4 +125,22 @@
       }
     });
   }
+
+  const demoFrame = document.getElementById("youtube-demo-frame");
+  const playBtn = document.getElementById("youtube-play-btn");
+  if (demoFrame && playBtn) {
+    playBtn.addEventListener("click", () => {
+      const videoId = demoFrame.dataset.videoId;
+      if (!videoId) return;
+      const iframe = document.createElement("iframe");
+      iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0`;
+      iframe.title = "Local AI — Private AI on your Mac (Demo)";
+      iframe.allow =
+        "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+      iframe.allowFullscreen = true;
+      iframe.referrerPolicy = "strict-origin-when-cross-origin";
+      demoFrame.replaceChildren(iframe);
+      announce("Loading demo video player.");
+    });
+  }
 })();

@@ -12,9 +12,11 @@
   <meta property="og:title" content="Local AI — Private AI on your Mac">
   <meta property="og:description" content="Open-source local AI app for Apple Silicon Macs built in Rust. Run MLX, Hugging Face, and Ollama models privately on-device.">
   <meta property="og:url" content="https://ailocal.co.in/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://ailocal.co.in/youtube-thumbnail.jpg">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Local AI — Private AI on your Mac">
   <meta name="twitter:description" content="Open-source local AI app for Apple Silicon Macs built in Rust. Run MLX, Hugging Face, and Ollama models privately on-device.">
+  <meta name="twitter:image" content="https://ailocal.co.in/youtube-thumbnail.jpg">
   <title>Local AI — Private AI on your Mac</title>
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -35,6 +37,7 @@
       </a>
 
       <nav class="site-nav" aria-label="Primary navigation">
+        <a href="#demo">Demo</a>
         <a href="#features">Features</a>
         <a href="#models">Models</a>
         <a href="#api">Local API</a>
@@ -235,6 +238,42 @@ pub fn dir_exists(path: impl AsRef&lt;Path&gt;) -&gt; bool {
             </div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section id="demo" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>See Local AI in 42 seconds.</h2>
+          <p>Offline chat with folded reasoning, multi-page PDF parsing, unified RAM fit checks, and the built-in OpenAI <code>/v1</code> API.</p>
+        </div>
+
+        <div class="video-frame" id="youtube-demo-frame" data-video-id="Z9tMhKau448">
+          <button
+            type="button"
+            class="video-facade"
+            id="youtube-play-btn"
+            aria-label="Play Local AI demo video on YouTube"
+          >
+            <img
+              src="./youtube-thumbnail.jpg"
+              alt="Local AI — Private AI on your Mac demo video thumbnail"
+              width="1344"
+              height="756"
+              loading="lazy"
+            >
+            <span class="video-play-circle" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
+                <path d="M8 5v14l11-7z"></path>
+              </svg>
+            </span>
+            <span class="video-badge">0:42 · Watch Demo</span>
+          </button>
+        </div>
+        <p class="video-caption">
+          Privacy-friendly player — YouTube loads only when you click play.
+          <a href="https://youtu.be/Z9tMhKau448" target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a>
+        </p>
       </div>
     </section>
 
