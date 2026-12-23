@@ -1,82 +1,118 @@
-# Local MLX in Rust with A2UI
+# Local AI — Private AI on your Mac
 
-The Rust service handles model discovery, downloads, streaming, and project file operations. It sends A2UI 1.0 surfaces to the official Lit renderer, which renders the model controls, chat composer, and workspace editor. Inference runs through MLX LM or MLX VLM in a managed local process on the Mac. Existing MLX checkpoints work in their Safetensors format. [A2UI client integration](https://a2ui.org/guides/client-integration/)
+**Website:** [ailocal.co.in](https://ailocal.co.in) · **Releases:** [GitHub Releases](https://github.com/pavankrk/localAI/releases) · **Release Notes:** [RELEASE_NOTES.md](RELEASE_NOTES.md) · **Issues:** [Report a bug](https://github.com/pavankrk/localAI/issues)
 
-## Run locally
+Open-source local AI workspace for Apple Silicon Macs built in **Rust** and **Google A2UI v1.0** (`@a2ui/lit` with a custom v1.0 catalog at `https://localai.dev/a2ui/v1/catalog.json`). Run **MLX LM**, **MLX VLM**, custom **Hugging Face PyTorch** models, and **Ollama** side-by-side — prompts, images, PDFs, and chat history never leave your Mac.
 
-Use current stable Rust and Node.js 22.12 or later. Local inference also needs an Apple Silicon Mac and a Python environment with MLX LM installed. Install MLX VLM in that environment for vision-language checkpoints. The Hugging Face CLI is needed for downloads.
+---
 
-From the repository root, launch chat:
+## Features
 
-```sh
-./rust-a2ui/run.sh
-```
+- **Private macOS Chat Workspace** — Edge-to-edge monochrome light/dark UI with a collapsible sidebar, searchable conversation history (inline rename/delete), floating pill composer, text/code & image attachments, optional voice dictation, quick `Think: Auto/On/Off` toggle, and automatic collapsible folding for `<think>` blocks and OpenAI Harmony (`<|channel|>`) reasoning tokens.
+- **Unified Multi-Engine Runtime** — Run MLX LM, MLX VLM (`mlx-vlm>=0.8.4`), custom Hugging Face PyTorch LM/VLM checkpoints (including `bharatgenai/Patram1.5-7B` and `bharatgenai/AgriParam`), and local Ollama models (`ollama:<tag>`) from one interface.
+- **Document Parser (PDF & Vision)** — Drop multi-page PDFs or scans to extract **Markdown**, **Plain Text / OCR**, **Structured JSON**, **Semantic HTML**, **Tables**, or **Key-Value JSON**, with automatic Granite Docling DocLang/OTSL → Markdown table conversion and streaming preview.
+- **Models Hub & Hardware Fit** — Automatically measures Apple Silicon unified RAM, flags tight fits before loading, checks Python/MLX/HF/Ollama environments, reports skipped folders, runs live `tok/s` smoke tests, and includes Hugging Face read-token sign-in for gated downloads.
+- **Built-In OpenAI-Compatible API (`/v1`)** — Any model loaded in the UI is immediately callable via `GET /v1/models` and `POST /v1/chat/completions` (JSON + SSE streaming) on `http://127.0.0.1:8765/v1`, reusing warm runtimes in unified memory. Configurable from **Settings → Local & API**.
+- **Google A2UI v1.0 Custom Catalog** — Native v1.0 custom catalog (`web/catalog.js`) derived from the official `basicCatalog`, verified with `STRICT_VALIDATION` and `AgentToRendererMessageSchema`. Also supports `--project` **Coding Workspace** mode for local or remote file analysis and editing.
 
-The launcher builds the A2UI client on first run and after source changes. It uses the existing MLX environment on the Mac when available. Explicit `MLX_PYTHON` and `MLX_HF` values take priority. Pass flags such as `--port 8766` directly to the launcher.
+---
 
-Open http://127.0.0.1:8765. Use **Refresh models** after adding checkpoints externally, **Use selected model** to switch models, and **Unload** to free the managed model's memory. Press Ctrl+C in the terminal to stop the service. A fresh environment can be set up from the repository root:
+## Quick Start (From Source)
 
-```sh
-python3.12 -m venv rust-a2ui/.venv
-rust-a2ui/.venv/bin/python -m pip install mlx-lm 'mlx-vlm>=0.7.9' huggingface_hub
-export MLX_PYTHON="$PWD/rust-a2ui/.venv/bin/python"
-export MLX_HF="$PWD/rust-a2ui/.venv/bin/hf"
-```
+### Requirements
 
-| Setting | Default |
-| --- | --- |
-| `MLX_MODEL_DIR` or `--models` | `/Volumes/kioxia_1tb/Open_llm_models` |
-| `--existing-models` | Optional second directory to scan |
-| `MLX_PYTHON` or `--python` | `python3` |
-| `MLX_HF` or `serve --hf` | `hf` |
-| `serve --host` / `--wifi` | Loopback IPv4 / use the Mac's Wi-Fi IPv4 |
-| `serve --port` | 8765 for chat, 8767 for workspace |
-| `serve --web` | Built `web/dist` in this port's source directory |
+- **macOS 13+** on **Apple Silicon** (M1–M4)
+- Current stable **Rust** (`cargo`)
+- **Node.js 22.12+** (`npm`)
+- **Python 3.12** with MLX (`mlx-lm`, `mlx-vlm>=0.8.4`, `huggingface_hub`)
+- *(Optional)* Dedicated HF PyTorch venv for custom Transformers LM/VLM checkpoints (e.g., `Patram1.5-7B`, `AgriParam`)
 
-## Coding workspace
+### Run
 
 ```sh
-./rust-a2ui/run.sh --project /path/to/project
+git clone https://github.com/pavankrk/localAI.git
+cd localAI
+./run.sh
 ```
 
-Open http://127.0.0.1:8767, choose a file, and open it. Select related files for context as needed. **Analyze** streams findings. **Propose edit** streams a replacement for review. **Use proposal** copies it into the editor. **Save file** writes the current editor contents after checking the on-disk revision.
+The launcher builds the A2UI web client (`web/dist/`) automatically on first run and after source changes, detects your existing MLX Python environment when available, and starts the server at **http://127.0.0.1:8765**. Press `Ctrl+C` to stop.
 
-For LAN access to the workspace, supply `MLX_WORKSPACE_PASSWORD` and bind to a specific IPv4 address or use `--wifi` on macOS. Sign in as `mlx` using that password. Use a trusted network for HTTP access.
-
-### Workspace on Windows with inference on the Mac
-
-On the Mac, start the Rust service in API-only mode and leave it running. The original Python API-only server also supports this workspace.
+### Optional Fresh Python Environments
 
 ```sh
-./rust-a2ui/run.sh --wifi --api-only
+# MLX LM / VLM + Hugging Face Hub
+python3.12 -m venv .venv
+.venv/bin/python -m pip install mlx-lm 'mlx-vlm>=0.8.4' huggingface_hub
+export MLX_PYTHON="$PWD/.venv/bin/python"
+export MLX_HF="$PWD/.venv/bin/hf"
+
+# Optional: Custom Hugging Face PyTorch LM / VLM checkpoints
+python3.12 -m venv .venv-hf
+.venv-hf/bin/python -m pip install torch torchvision transformers==4.57.6 accelerate einops pillow
+export MLX_HF_PYTHON="$PWD/.venv-hf/bin/python"
 ```
 
-On Windows, build the browser assets using the same npm commands, then run this from the repository root. Substitute the address printed by the Mac.
+---
 
-```powershell
-cargo run --manifest-path rust-a2ui/Cargo.toml -- serve --project "C:\Projects\my-project" --model-server http://192.168.1.2:8765
-```
+## Configuration
 
-The Windows process edits local files and sends selected file contents and context to the Mac for inference. Building or running the workspace in remote mode requires no local MLX or Python installation.
+Most settings can be edited and persisted directly inside the app via **Settings → Local & API** (saved to `~/Library/Application Support/local-mlx-a2ui/config.json`). CLI flags and environment variables take precedence:
 
-## OpenAI-compatible API
+| Setting / Env | Flag | Default |
+| --- | --- | --- |
+| `MLX_MODEL_DIR` | `--models` | `/Volumes/kioxia_1tb/Open_llm_models` |
+| — | `--existing-models` | Optional second read-only directory to scan |
+| `MLX_PYTHON` | `--python` | `python3` |
+| `MLX_HF_PYTHON` | `--hf-python` | Auto-detected HF PyTorch interpreter |
+| `MLX_HF` | `serve --hf` | `hf` |
+| — | `--ollama-url` | `http://127.0.0.1:11434` |
+| — | `serve --host` / `--wifi` | Loopback IPv4 / Mac's Wi-Fi IPv4 |
+| — | `serve --port` | `8765` for chat, `8767` for workspace |
+| — | `serve --web` | Built `web/dist` in this directory |
+
+Chat sessions persist locally in `~/Library/Application Support/local-mlx-a2ui/sessions.json`.
+
+---
+
+## Built-In OpenAI-Compatible API (`/v1`)
+
+With the app running, send OpenAI-compatible requests directly to `http://127.0.0.1:8765/v1` (MLX, HF PyTorch, and Ollama `ollama:<tag>` models are all supported):
 
 ```sh
-./rust-a2ui/run.sh list
-./rust-a2ui/run.sh openai Llama-3.2-3B-Instruct-4bit
+curl http://127.0.0.1:8765/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"gemma-4-12b-coder-fable5","messages":[{"role":"user","content":"Hello!"}]}'
 ```
 
-Use the printed base URL, normally `http://127.0.0.1:8080/v1`, and the printed absolute model path as the model ID. This command exposes the runtime's OpenAI-compatible transport and supports `--backend auto|lm|vlm`. The `serve --api-only` command instead exposes the Local MLX model discovery and NDJSON chat API used by the workspace.
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8765/v1", api_key="local")
+resp = client.chat.completions.create(
+    model="gemma-4-12b-coder-fable5",
+    messages=[{"role": "user", "content": "Summarize Apple Silicon unified memory."}],
+)
+print(resp.choices[0].message.content)
+```
+
+For the standalone runtime CLI server (default `http://127.0.0.1:8080/v1`, supports `--backend auto|lm|vlm`):
+
+```sh
+./run.sh list
+./run.sh openai Llama-3.2-3B-Instruct-4bit
+```
+
+---
 
 ## Build macOS Installer (`.app` / `.dmg` / `.pkg`)
 
-On macOS, build a self-contained Apple Silicon application bundle, compressed `.dmg` disk image, installable `.pkg`, and `SHA256SUMS.txt` into `./dist/`:
+Build a self-contained Apple Silicon application bundle, compressed `.dmg`, installable `.pkg`, and `SHA256SUMS.txt` into `./dist/`:
 
 ```sh
 ./scripts/build-installer.sh
 ```
 
-Useful options:
+Useful flags:
 
 ```sh
 ./scripts/build-installer.sh --dmg-only
@@ -84,32 +120,69 @@ Useful options:
 ./scripts/build-installer.sh --sign "Developer ID Application: Your Name" --pkg-sign "Developer ID Installer: Your Name"
 ```
 
-The installer places `Local AI.app` into `/Applications` (and the `.pkg` post-install script symlinks `/usr/local/bin/local-ai` when writable). Double-clicking `Local AI.app` starts the local server in the background (logs in `~/Library/Logs/Local AI/server.log`) and opens `http://127.0.0.1:8765`.
+The installer places **`Local AI.app`** in `/Applications` (and the `.pkg` post-install script symlinks `/usr/local/bin/local-ai` when writable). Double-clicking `Local AI.app` starts the server in the background (logs in `~/Library/Logs/Local AI/server.log`) and opens `http://127.0.0.1:8765`.
+
+---
+
+## Coding Workspace (`--project`)
+
+```sh
+./run.sh --project /path/to/project
+```
+
+Open **http://127.0.0.1:8767**, select a file, and add up to 12 context files. **Analyze** streams findings, **Propose edit** streams a replacement for review, **Use proposal** copies it into the editor, and **Save file** writes to disk with revision-conflict protection.
+
+For LAN access, set `MLX_WORKSPACE_PASSWORD` and bind with `--wifi` or a specific IPv4 address (sign in as `mlx`).
+
+### Workspace on Windows with Inference on the Mac
+
+On the Mac, start API-only mode:
+
+```sh
+./run.sh --wifi --api-only
+```
+
+On Windows (after building `web/` assets), point at the Mac's printed address:
+
+```powershell
+cargo run -- serve --project "C:\Projects\my-project" --model-server http://192.168.1.2:8765
+```
+
+---
 
 ## Landing Page
 
-A self-contained, offline-friendly marketing landing page lives in `landing/`:
+The public marketing site is live at **[https://ailocal.co.in](https://ailocal.co.in)** and auto-deploys from `landing/` via GitHub Pages (`.github/workflows/deploy-pages.yml`) on every push to `main` touching `landing/**`.
 
-- `landing/index.html`
-- `landing/style.css`
-- `landing/main.js`
+You can also preview it locally whenever the Rust app is running at **`http://127.0.0.1:8765/landing/`**.
 
-Preview it locally by opening `landing/index.html` in any browser or serving `landing/` from any static host.
+---
 
-## Source and tests
+## Architecture & Testing
 
-The CLI and HTTP routes start in `src/main.rs`. A2UI surface definitions live in `src/a2ui.rs`. Browser assets and transport live in `web/`. Add Rust unit tests to `src/tests.rs` and browser transport tests as `web/*.test.js`.
+| Path | Responsibility |
+| --- | --- |
+| `src/main.rs` | Axum server, routes, streaming chat, document parser, model checks, OpenAI `/v1` API |
+| `src/a2ui.rs` | A2UI v1.0 surface & patch generation (Chat custom catalog + Workspace basic catalog) |
+| `src/models.rs` | Local checkpoint inspection, quantization, vision detection, Apple Silicon RAM fit |
+| `src/sessions.rs` | Persistent multi-chat sessions, presets, Harmony/thinking tag stripping |
+| `src/config.rs` | Persisted local configuration (`config.json`) |
+| `src/ollama.rs` | Local Ollama discovery, running-model status, and proxy support |
+| `web/catalog.js` | Custom A2UI v1.0 catalog (`LocalTopbar`, `LocalChatHistory`, `LocalSidebarFooter`, `LocalChatEmpty`, `LocalChatComposer`) |
+| `web/src.js` | A2UI `MessageProcessor` lifecycle, NDJSON streaming, Document Parser, Models Hub, Settings |
+| `landing/` | Static landing page deployed to `https://ailocal.co.in` |
 
-From the repository root, run the suites without loading a model.
+Run the full test and build suite without loading a model:
 
 ```sh
-cargo test --manifest-path rust-a2ui/Cargo.toml
-npm --prefix rust-a2ui/web test
+cargo test
+npm --prefix web test
+npm --prefix web run build
 ```
 
-To run an individual test in either suite:
+Run an individual test:
 
 ```sh
-cargo test --manifest-path rust-a2ui/Cargo.toml save_preserves_external_changes_on_revision_conflict
-npm --prefix rust-a2ui/web test -- --test-name-pattern="split across chunks"
+cargo test save_preserves_external_changes_on_revision_conflict
+npm --prefix web test -- --test-name-pattern="STRICT_VALIDATION"
 ```
