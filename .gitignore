@@ -1,0 +1,8 @@
+/target/
+/web/node_modules/
+/web/dist/
+/.venv/
+/dist/
+/scripts/__pycache__/
+.DS_Store
+*.pyc

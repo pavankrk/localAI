@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Open-source local AI app for Apple Silicon Macs built in Rust. Run MLX, Hugging Face, and Ollama models privately on-device with chat, vision, PDF document parsing, and an OpenAI-compatible API.">
+  <title>Local AI — Private AI on your Mac</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="Local AI home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="6" width="12" height="12" rx="2.5"></rect>
+            <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"></path>
+          </svg>
+        </span>
+        <span class="brand-name">Local AI</span>
+        <span class="badge-ok">On-Device</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#models">Models</a>
+        <a href="#api">Local API</a>
+        <a href="#install">Install</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="landing-theme-toggle" class="icon-btn" aria-label="Switch light or dark theme" title="Switch theme">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <a href="/" class="btn btn-ghost btn-sm">Open App</a>
+        <a href="#install" class="btn btn-primary btn-sm">Get for Mac</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section id="top" class="hero">
+      <div class="container hero-inner">
+        <p class="eyebrow">Open Source · Built in Rust · Apple Silicon</p>
+        <h1>Private AI on your Mac. Nothing leaves your device.</h1>
+        <p class="hero-sub">
+          Run open-weight MLX, Hugging Face, and Ollama models locally on unified memory — with streaming chat, vision, PDF document parsing, live model diagnostics, and a built-in OpenAI API.
+        </p>
+        <div class="hero-ctas">
+          <a href="#install" class="btn btn-primary">Download .dmg (Apple Silicon)</a>
+          <a href="#install" class="btn btn-secondary">Build Installer</a>
+          <a href="#api" class="btn btn-ghost">Explore /v1 API</a>
+        </div>
+        <p class="hero-specs">macOS 13+ · Apple Silicon M1–M4 · 100% Offline · No Account Required</p>
+
+        <!-- Interactive macOS Product Showcase -->
+        <div class="showcase" aria-label="Application preview">
+          <div class="window-chrome">
+            <div class="traffic-lights" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div id="showcase-tabs" class="showcase-tabs" role="tablist" aria-label="Workspace preview tabs">
+              <button type="button" id="sc-tab-chat" class="sc-tab" role="tab" aria-selected="true" tabindex="0">Chat</button>
+              <button type="button" id="sc-tab-doc" class="sc-tab" role="tab" aria-selected="false" tabindex="-1">Document Parser</button>
+              <button type="button" id="sc-tab-models" class="sc-tab" role="tab" aria-selected="false" tabindex="-1">Models &amp; RAM Fit</button>
+              <button type="button" id="sc-tab-api" class="sc-tab" role="tab" aria-selected="false" tabindex="-1">Local API</button>
+            </div>
+            <span class="window-status">127.0.0.1:8765</span>
+          </div>
+
+          <!-- Preview 1: Chat -->
+          <div id="sc-panel-chat" class="sc-panel" role="tabpanel" aria-labelledby="sc-tab-chat">
+            <div class="mock-chat-layout">
+              <aside class="mock-sidebar" aria-hidden="true">
+                <div class="mock-new-btn">+ New chat</div>
+                <div class="mock-nav-item is-active">Chat</div>
+                <div class="mock-nav-item">Document Parser</div>
+                <div class="mock-nav-item">Models</div>
+                <div class="mock-sep"></div>
+                <div class="mock-chat-item is-active">Rust ownership review</div>
+                <div class="mock-chat-item">Invoice OCR extraction</div>
+                <div class="mock-chat-item">Python async helper</div>
+                <div class="mock-ram">24 GB Unified · 7.0 GiB</div>
+              </aside>
+              <div class="mock-main">
+                <div class="mock-topbar">
+                  <span class="mock-model-pill">gpt-oss-20b-mlx · Loaded · 45.5 tok/s</span>
+                  <span class="mock-meta">1.2k / 128k tok</span>
+                </div>
+                <div class="mock-transcript">
+                  <div class="mock-msg-user">Write a minimal Rust function to check if a path exists and is a directory.</div>
+                  <div class="mock-msg-ai">
+                    <div class="mock-reasoning">▸ Reasoning · 0.4s (folded automatically)</div>
+                    <p>Use <code>Path::is_dir()</code> — it verifies both existence and directory type safely without throwing.</p>
+                    <pre class="mock-code"><code>use std::path::Path;
+
+pub fn dir_exists(path: impl AsRef&lt;Path&gt;) -&gt; bool {
+    path.as_ref().is_dir()
+}</code></pre>
+                  </div>
+                </div>
+                <div class="mock-composer" aria-hidden="true">
+                  <span>Message your local AI…</span>
+                  <span class="mock-send">↑</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Preview 2: Document Parser -->
+          <div id="sc-panel-doc" class="sc-panel" role="tabpanel" aria-labelledby="sc-tab-doc" hidden>
+            <div class="mock-doc-layout">
+              <div class="mock-doc-pane">
+                <div class="mock-pane-title">invoice-q4.pdf · Page 1 / 3</div>
+                <div class="mock-page-sheet" aria-hidden="true">
+                  <div class="sheet-bar wide"></div>
+                  <div class="sheet-bar short"></div>
+                  <div class="sheet-grid">
+                    <span></span><span></span><span></span>
+                    <span></span><span></span><span></span>
+                    <span></span><span></span><span></span>
+                  </div>
+                  <div class="sheet-bar mid"></div>
+                </div>
+              </div>
+              <div class="mock-doc-pane">
+                <div class="mock-pane-title">Rendered Markdown · Patram 1.5 / Granite Docling</div>
+                <div class="mock-md-preview">
+                  <p><strong>Quarterly Revenue Summary</strong></p>
+                  <table class="mini-table">
+                    <thead>
+                      <tr><th scope="col">Item</th><th scope="col">Q3</th><th scope="col">Q4</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr><td>Compute Cluster</td><td>$4,200</td><td>$3,100</td></tr>
+                      <tr><td>Local MLX Node</td><td>$0</td><td>$0</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Preview 3: Models & RAM Fit -->
+          <div id="sc-panel-models" class="sc-panel" role="tabpanel" aria-labelledby="sc-tab-models" hidden>
+            <div class="mock-models-layout">
+              <div class="mock-ram-summary">
+                <div>
+                  <span class="mock-label">Unified Memory</span>
+                  <strong>24.0 GiB · 7.0 GiB resident</strong>
+                </div>
+                <div class="mock-bar-track" aria-hidden="true"><div class="mock-bar-fill"></div></div>
+              </div>
+              <div class="mock-model-list">
+                <div class="mock-model-row">
+                  <span class="mock-m-name">gemma-4-12b-coder-fable5</span>
+                  <span class="pill-neutral">MLX VLM · 4-bit</span>
+                  <span class="pill-ok">Fits easily</span>
+                  <span class="pill-neutral">7.0 GiB</span>
+                </div>
+                <div class="mock-model-row">
+                  <span class="mock-m-name">gpt-oss-20b-mlx</span>
+                  <span class="pill-neutral">MLX LM</span>
+                  <span class="pill-warn">Tight fit</span>
+                  <span class="pill-neutral">45.5 tok/s</span>
+                </div>
+                <div class="mock-model-row">
+                  <span class="mock-m-name">bharatgenai--Patram1.5-7B</span>
+                  <span class="pill-neutral">HF PyTorch VLM</span>
+                  <span class="pill-ok">Fits easily</span>
+                  <span class="pill-neutral">OCR ready</span>
+                </div>
+                <div class="mock-model-row">
+                  <span class="mock-m-name">ollama:gemma3:4b</span>
+                  <span class="pill-info">Ollama</span>
+                  <span class="pill-ok">Running</span>
+                  <span class="pill-neutral">3.5 GiB</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Preview 4: Local API -->
+          <div id="sc-panel-api" class="sc-panel" role="tabpanel" aria-labelledby="sc-tab-api" hidden>
+            <div class="mock-api-layout">
+              <div class="mock-api-col">
+                <div class="mock-pane-title">Request · http://127.0.0.1:8765/v1/chat/completions</div>
+                <pre class="mock-code"><code>curl http://127.0.0.1:8765/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gemma-4-12b-coder-fable5",
+    "messages": [{"role": "user", "content": "Hello!"}]
+  }'</code></pre>
+              </div>
+              <div class="mock-api-col">
+                <div class="mock-pane-title">Response · Warm Runtime Reused</div>
+                <pre class="mock-code"><code>{
+  "object": "chat.completion",
+  "model": "gemma-4-12b-coder-fable5",
+  "choices": [{
+    "message": {
+      "role": "assistant",
+      "content": "Hello! How can I help you today?"
+    }
+  }]
+}</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Everything you need to run local AI cleanly.</h2>
+          <p>Zero cloud logins, zero telemetry, zero brittle glue scripts — built on a fast Rust backend with Apple Silicon native engines.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card">
+            <h3>100% On-Device Privacy</h3>
+            <p>Prompts, images, PDFs, and conversation history stay on your Mac. Works completely offline after downloading weights.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Unified Multi-Engine Runtime</h3>
+            <p>Run MLX LM, MLX VLM, custom Hugging Face PyTorch models, and Ollama tags from one clean interface.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Hardware-Aware Model Hub</h3>
+            <p>Automatically measures Apple Silicon unified RAM, flags tight fits before loading, and runs live tok/s smoke tests.</p>
+          </article>
+          <article class="feature-card">
+            <h3>PDF &amp; Vision Document Parser</h3>
+            <p>Drop multi-page PDFs or scans to extract Markdown, tables, OCR text, HTML, or JSON with Patram 1.5 and Granite Docling.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Built-In OpenAI /v1 API</h3>
+            <p>Any model loaded in the UI is immediately callable via <code>/v1/models</code> and <code>/v1/chat/completions</code> with SSE streaming.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Clean Reasoning &amp; Harmony Parsing</h3>
+            <p>Automatically folds <code>&lt;think&gt;</code> blocks and OpenAI Harmony <code>&lt;|channel|&gt;</code> tags so replies stay crisp and readable.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="models" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Matched to your Mac's unified memory.</h2>
+          <p>Download directly from Hugging Face — including gated repos with optional read-token login — or connect existing Ollama models.</p>
+        </div>
+
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Recommended models by unified memory">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th scope="col">Mac Memory</th>
+                <th scope="col">Recommended Tier</th>
+                <th scope="col">Example Open Models</th>
+                <th scope="col">Best For</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">8 GB</th>
+                <td>1.5B – 3B (4-bit)</td>
+                <td>Qwen 2.5 1.5B / 3B · Llama 3.2 1B / 3B</td>
+                <td>Instant chat, summaries, offline notes</td>
+              </tr>
+              <tr>
+                <th scope="row">16 – 24 GB</th>
+                <td>7B – 12B (4-bit) · Vision VLM</td>
+                <td>Gemma 4 12B · Patram 1.5 7B · Granite Docling 2B</td>
+                <td>Coding, PDF parsing, vision, daily work</td>
+              </tr>
+              <tr>
+                <th scope="row">32 – 64 GB+</th>
+                <td>20B – 30B+</td>
+                <td>gpt-oss-20b-mlx · Muse Glimmer 30B 4-bit</td>
+                <td>Deep reasoning, local API serving, long context</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="api" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Plug into any tool with one local endpoint.</h2>
+          <p>Toggle and inspect the built-in OpenAI-compatible server anytime from <strong>Settings → Local &amp; API</strong>.</p>
+        </div>
+
+        <div class="code-card">
+          <div class="code-card-head">
+            <div id="api-tabs" class="showcase-tabs" role="tablist" aria-label="API code examples">
+              <button type="button" id="api-tab-curl" class="sc-tab" role="tab" aria-selected="true" tabindex="0">curl</button>
+              <button type="button" id="api-tab-py" class="sc-tab" role="tab" aria-selected="false" tabindex="-1">Python</button>
+              <button type="button" id="api-tab-js" class="sc-tab" role="tab" aria-selected="false" tabindex="-1">Node.js</button>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm copy-btn" data-copy-target="api-active">Copy</button>
+          </div>
+
+          <pre id="api-panel-curl" class="code-body" role="tabpanel" aria-labelledby="api-tab-curl"><code>curl http://127.0.0.1:8765/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"gemma-4-12b-coder-fable5","messages":[{"role":"user","content":"Hello!"}]}'</code></pre>
+
+          <pre id="api-panel-py" class="code-body" role="tabpanel" aria-labelledby="api-tab-py" hidden><code>from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8765/v1", api_key="local")
+resp = client.chat.completions.create(
+    model="gemma-4-12b-coder-fable5",
+    messages=[{"role": "user", "content": "Summarize local unified memory."}],
+)
+print(resp.choices[0].message.content)</code></pre>
+
+          <pre id="api-panel-js" class="code-body" role="tabpanel" aria-labelledby="api-tab-js" hidden><code>const res = await fetch("http://127.0.0.1:8765/v1/chat/completions", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    model: "gemma-4-12b-coder-fable5",
+    messages: [{ role: "user", content: "Hello from Node!" }],
+  }),
+});
+console.log((await res.json()).choices[0].message.content);</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Install on macOS or build your own package.</h2>
+          <p>The installer builder outputs a signed <code>Local AI.app</code>, compressed <code>.dmg</code>, installable <code>.pkg</code>, and <code>SHA256SUMS.txt</code>.</p>
+        </div>
+
+        <div class="install-grid">
+          <article class="install-card">
+            <h3>1. Build .dmg &amp; .pkg Installer</h3>
+            <p>Creates self-contained Apple Silicon installers in <code>./dist/</code> with app icon and CLI launcher.</p>
+            <div class="cmd-box">
+              <code id="cmd-installer">./scripts/build-installer.sh</code>
+              <button type="button" class="copy-chip copy-btn" data-copy-id="cmd-installer">Copy</button>
+            </div>
+          </article>
+
+          <article class="install-card">
+            <h3>2. Run Directly from Source</h3>
+            <p>Builds the UI automatically on change and launches at <code>http://127.0.0.1:8765</code>.</p>
+            <div class="cmd-box">
+              <code id="cmd-run">./run.sh</code>
+              <button type="button" class="copy-chip copy-btn" data-copy-id="cmd-run">Copy</button>
+            </div>
+          </article>
+
+          <article class="install-card">
+            <h3>3. Optional MLX Python Setup</h3>
+            <p>Create a fresh Apple Silicon environment for MLX LM, VLM, and Hugging Face downloads.</p>
+            <div class="cmd-box">
+              <code id="cmd-venv">python3.12 -m venv .venv &amp;&amp; .venv/bin/pip install mlx-lm 'mlx-vlm&gt;=0.8.4' huggingface_hub</code>
+              <button type="button" class="copy-chip copy-btn" data-copy-id="cmd-venv">Copy</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section">
+      <div class="container faq-wrap">
+        <div class="section-head">
+          <h2>Frequently asked questions.</h2>
+        </div>
+
+        <div class="accordion" aria-label="FAQ">
+          <details>
+            <summary>Does any prompt, file, or model call leave my Mac?</summary>
+            <p>No. Once models are downloaded, inference, PDF rendering, document parsing, and chat history run entirely on <code>127.0.0.1</code> on your Mac with no account or cloud relay required.</p>
+          </details>
+          <details>
+            <summary>Where are models and settings stored?</summary>
+            <p>Default model downloads live in your configured folder (editable anytime in <strong>Settings → Local &amp; API</strong>). Configuration and chat history save locally in <code>~/Library/Application Support/local-mlx-a2ui/</code>.</p>
+          </details>
+          <details>
+            <summary>Can I use models already installed in Ollama?</summary>
+            <p>Yes. Running Ollama models are automatically discovered in the Models Hub, usable in Chat and Document Parser, and proxied through <code>/v1/chat/completions</code> using the <code>ollama:&lt;tag&gt;</code> model ID.</p>
+          </details>
+          <details>
+            <summary>Can I pass my Apple Developer ID when building the installer?</summary>
+            <p>Yes. Run <code>./scripts/build-installer.sh --sign "Developer ID Application: …" --pkg-sign "Developer ID Installer: …"</code> to sign both the <code>.app</code> bundle and <code>.pkg</code> installer. Ad-hoc signing is used by default for local installs.</p>
+          </details>
+          <details>
+            <summary>What happens when I call /v1/chat/completions for an already loaded model?</summary>
+            <p>The server reuses the warm MLX or HF runtime in unified memory with zero reload latency. If another model is requested, it safely swaps and serves it over the same endpoint.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p><strong>Local AI</strong> · Open-source local AI for Apple Silicon · Built in Rust</p>
+      <p class="footer-note">Nothing leaves your Mac.</p>
+    </div>
+  </footer>
+
+  <div id="landing-status" class="visually-hidden" role="status" aria-live="polite"></div>
+  <script src="./main.js" defer></script>
+</body>
+</html>

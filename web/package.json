@@ -1,0 +1,19 @@
+{
+  "name": "local-mlx-a2ui-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@a2ui/lit": "0.16.0",
+    "@a2ui/web_core": "0.16.0",
+    "lit": "^3.3.0",
+    "pdfjs-dist": "^6.5.438",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  }
+}

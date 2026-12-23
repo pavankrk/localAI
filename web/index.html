@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="text-scale" content="scale">
+  <meta name="color-scheme" content="light dark">
+  <script src="/theme-init.js"></script>
+  <title>Local AI · Apple Silicon</title>
+</head>
+<body>
+  <a href="#work-main" class="skip-link visually-hidden">Skip to workspace</a>
+
+  <!-- Hidden mount for the A2UI header surface (keeps A2UI MessageProcessor state intact) -->
+  <div id="a2ui-hidden-mounts" hidden>
+    <div id="header"></div>
+  </div>
+
+  <div id="app-body" class="app-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <aside id="sidebar-panel" class="sidebar-panel" aria-label="Navigation and conversations">
+      <div class="sidebar-header">
+        <div class="brand-group">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="6" y="6" width="12" height="12" rx="2.5"></rect>
+              <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"></path>
+            </svg>
+          </span>
+          <h1 class="brand-title">Local AI</h1>
+          <span class="privacy-pill" title="Runs locally on Apple Silicon · Nothing leaves your Mac">
+            <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+              <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+            </svg>
+            On-Device
+          </span>
+        </div>
+        <button type="button" id="sidebar-collapse-btn" class="icon-btn" aria-label="Hide sidebar" title="Toggle sidebar (⌘\)">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+            <path d="M9 4v16"></path>
+          </svg>
+        </button>
+      </div>
+
+      <button type="button" id="new-chat-btn" class="new-chat-btn" title="New chat (⌘⇧O)">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14"></path>
+        </svg>
+        <span>New chat</span>
+      </button>
+
+      <nav class="sidebar-nav" aria-label="Workspace modes">
+        <div id="mode-tabs" class="mode-tabs" role="tablist" aria-label="Workspace">
+          <button type="button" id="tab-chat" class="mode-tab" role="tab" aria-selected="true" tabindex="0">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span>Chat</span>
+          </button>
+          <button type="button" id="tab-doc-parser" class="mode-tab" role="tab" aria-selected="false" tabindex="-1">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <path d="M14 2v6h6M8 13h8M8 17h5"></path>
+            </svg>
+            <span>Document Parser</span>
+          </button>
+          <button type="button" id="tab-model-check" class="mode-tab" role="tab" aria-selected="false" tabindex="-1">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+              <path d="M2 17l10 5 10-5M2 12l10 5 10-5"></path>
+            </svg>
+            <span>Models</span>
+          </button>
+        </div>
+      </nav>
+
+      <section id="sidebar-chats-section" class="sidebar-chats-section" aria-label="Conversations">
+        <div class="sidebar-section-head">
+          <span class="sidebar-section-label">Chats</span>
+        </div>
+        <div class="sidebar-search-wrap">
+          <svg class="sidebar-search-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="M20 20l-3.5-3.5"></path>
+          </svg>
+          <input type="search" id="sidebar-chat-search" class="sidebar-search-input" placeholder="Search chats…" aria-label="Search chats">
+        </div>
+        <ul id="sidebar-chat-list" class="chat-history-list" aria-label="Saved conversations"></ul>
+      </section>
+
+      <!-- Visible only in --project Workspace mode; keeps A2UI models surface mounted in Chat mode -->
+      <div id="models" class="workspace-models-mount" hidden>
+        <div class="skeleton-stack" aria-hidden="true">
+          <span class="skeleton-line skeleton-md"></span>
+          <span class="skeleton-line skeleton-lg"></span>
+          <span class="skeleton-line skeleton-sm"></span>
+        </div>
+      </div>
+
+      <footer class="sidebar-footer">
+        <button type="button" id="sidebar-ram-btn" class="sidebar-ram-btn" title="Open Models &amp; hardware fit">
+          <span id="sidebar-ram-dot" class="status-dot" aria-hidden="true"></span>
+          <span class="sidebar-ram-text">
+            <span id="sidebar-ram-label" class="sidebar-ram-label">Apple Silicon</span>
+            <span id="sidebar-ram-sub" class="sidebar-ram-sub">Idle</span>
+          </span>
+        </button>
+        <div class="sidebar-footer-actions">
+          <button type="button" id="sidebar-settings-btn" class="icon-btn" aria-label="Generation settings" title="Generation settings (⌘,)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path>
+            </svg>
+          </button>
+          <button type="button" id="theme-toggle-btn" class="icon-btn" aria-label="Switch appearance" title="Switch light / dark theme">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+        </div>
+      </footer>
+    </aside>
+
+    <main id="work-main" class="work-panel" tabindex="-1" aria-label="Workspace">
+      <p id="boot-error" role="alert" hidden></p>
+
+      <header id="workspace-topbar" class="workspace-topbar">
+        <div class="topbar-left">
+          <button type="button" id="sidebar-expand-btn" class="icon-btn sidebar-expand-btn" aria-label="Show sidebar" title="Toggle sidebar (⌘\)" hidden>
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+              <path d="M9 4v16"></path>
+            </svg>
+          </button>
+
+          <div id="quick-model-bar" class="model-picker-group">
+            <label class="visually-hidden" for="quick-model-select">Active model</label>
+            <select id="quick-model-select" class="quick-model-select" aria-label="Active model"></select>
+            <span id="quick-model-state" class="quick-model-state">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="quick-model-state-text">Ready</span>
+            </span>
+            <button type="button" id="quick-load-btn" class="pill-btn" hidden>Load</button>
+            <button type="button" id="quick-unload-btn" class="pill-btn" hidden>Unload</button>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div id="topbar-chat-actions" class="topbar-actions">
+            <span id="topbar-context-meter" class="context-pill" hidden></span>
+            <button type="button" id="topbar-settings-btn" class="topbar-btn" title="Generation settings (⌘,)">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path>
+              </svg>
+              <span>Tune</span>
+            </button>
+            <button type="button" id="topbar-export-btn" class="topbar-btn" title="Export conversation as Markdown">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"></path>
+              </svg>
+              <span>Export .md</span>
+            </button>
+            <button type="button" id="topbar-clear-btn" class="topbar-btn" title="Clear conversation">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"></path>
+              </svg>
+              <span>Clear</span>
+            </button>
+          </div>
+
+          <div id="topbar-models-actions" class="topbar-actions" hidden>
+            <button type="button" id="models-dir-badge" class="context-pill context-pill-btn" title="Open Local Configuration settings" hidden></button>
+            <button type="button" id="mc-refresh-btn" class="topbar-btn">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"></path>
+                <path d="M21 3v5h-5"></path>
+              </svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div id="files" class="workspace-files" hidden>
+        <div class="workspace-files-header">
+          <strong id="work-heading">Workspace</strong>
+          <span id="open-file" class="muted"></span>
+        </div>
+        <label for="file">Project file</label>
+        <div class="file-row">
+          <select id="file"></select>
+          <button type="button" id="open">Open</button>
+        </div>
+        <label for="context">Context files <span>(optional, up to 12)</span></label>
+        <select id="context" multiple size="4"></select>
+      </div>
+
+      <!-- Chat Stage -->
+      <div id="chat-stage" class="chat-stage" role="tabpanel" aria-labelledby="tab-chat">
+        <div id="chat-empty-state" class="chat-empty-state">
+          <div class="empty-emblem" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <path d="M9 12l2 2 4-4"></path>
+            </svg>
+          </div>
+          <h2>Private AI on your Mac</h2>
+          <p>Runs open-weight models locally on Apple Silicon. Nothing leaves your Mac.</p>
+          <button type="button" id="empty-model-pill" class="empty-model-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="empty-model-pill-text">Loading local models…</span>
+          </button>
+        </div>
+
+        <div id="chat" class="surface-slot">
+          <div class="skeleton-stack" aria-hidden="true">
+            <span class="skeleton-line skeleton-md"></span>
+            <span class="skeleton-line skeleton-lg"></span>
+          </div>
+        </div>
+
+        <button type="button" id="jump-bottom" class="jump-bottom" hidden>↓ Jump to latest</button>
+
+        <div id="chat-composer" class="chat-composer">
+          <input type="file" id="image-input" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+          <input type="file" id="file-input" accept=".txt,.md,.rs,.py,.js,.ts,.tsx,.jsx,.json,.toml,.yaml,.yml,.css,.html,.xml,.sql,.sh,.csv,.log,.c,.h,.cpp,.hpp,.go,.java,.kt,.swift,.rb,.php,text/*" multiple hidden>
+          <div id="attachment-previews" class="attachment-previews" aria-live="polite"></div>
+          <p id="attachment-error" class="attachment-error" role="alert" hidden></p>
+          <label class="visually-hidden" for="composer-input">Message</label>
+          <textarea id="composer-input" class="composer-input" rows="1" placeholder="Message your local AI…"></textarea>
+          <div class="composer-bar">
+            <div class="composer-tools">
+              <button type="button" id="attach-file-btn" class="composer-chip" title="Attach text or code files">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+                </svg>
+                <span>File</span>
+              </button>
+              <button type="button" id="attach-image-btn" class="composer-chip" title="Attach images (or paste with ⌘V)">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <path d="M21 15l-5-5L5 21"></path>
+                </svg>
+                <span>Image</span>
+              </button>
+              <button type="button" id="voice-dictate-btn" class="composer-chip" aria-pressed="false" title="Dictate message" hidden>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+                  <path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8"></path>
+                </svg>
+                <span>Voice</span>
+              </button>
+              <button type="button" id="composer-think-btn" class="composer-chip" title="Cycle reasoning mode (Auto / On / Off)">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3a6 6 0 0 0-3.5 10.9c.7.5 1.1 1.3 1.2 2.1h4.6c.1-.8.5-1.6 1.2-2.1A6 6 0 0 0 12 3z"></path>
+                  <path d="M9.5 19h5M10.5 22h3"></path>
+                </svg>
+                <span id="composer-think-label">Think: Auto</span>
+              </button>
+            </div>
+            <div class="composer-submit">
+              <span id="composer-activity" class="composer-activity" aria-live="polite"></span>
+              <button type="button" id="composer-regen-btn" class="icon-btn" aria-label="Regenerate last response" title="Regenerate" hidden>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"></path>
+                  <path d="M21 3v5h-5"></path>
+                </svg>
+              </button>
+              <button type="button" id="composer-stop-btn" class="stop-btn" aria-label="Stop generation" title="Stop (Esc)" hidden>
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
+                  <rect x="5" y="5" width="14" height="14" rx="2.5"></rect>
+                </svg>
+                <span>Stop</span>
+              </button>
+              <button type="button" id="composer-send-btn" class="send-btn" aria-label="Send message" title="Send (Enter)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 19V5M5 12l7-7 7 7"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <span id="attachment-hint" class="visually-hidden"></span>
+        </div>
+      </div>
+
+      <!-- Document Parser Stage -->
+      <section id="doc-parser-stage" class="doc-parser-stage" role="tabpanel" aria-labelledby="tab-doc-parser" hidden>
+        <div class="doc-toolbar">
+          <span id="doc-model-badge" class="doc-model-badge">Select a vision model (e.g. Patram1.5-7B or Granite Docling)</span>
+          <div class="doc-controls">
+            <label class="doc-field">
+              <span>Format</span>
+              <select id="doc-task">
+                <option value="markdown">Markdown</option>
+                <option value="ocr">Plain Text / OCR</option>
+                <option value="json">Structured JSON</option>
+                <option value="html">Semantic HTML</option>
+                <option value="tables">Extract Tables</option>
+                <option value="kv">Key-Value JSON</option>
+                <option value="custom">OCR 3.0 / Custom</option>
+              </select>
+            </label>
+            <button type="button" id="doc-parse-btn" class="primary-btn">Parse</button>
+            <button type="button" id="doc-stop-btn" class="secondary-btn" disabled>Stop</button>
+          </div>
+        </div>
+        <details class="doc-options-disclosure">
+          <summary>Options</summary>
+          <div class="doc-options-body">
+            <div class="doc-options-row">
+              <label class="doc-field">
+                <span>Max tokens</span>
+                <input type="number" id="doc-tokens" value="2048" min="128" max="8192" step="128">
+              </label>
+              <label class="doc-field">
+                <span>Temperature</span>
+                <input type="number" id="doc-temp" value="0" min="0" max="1" step="0.1">
+              </label>
+            </div>
+            <textarea id="doc-prompt" class="doc-prompt" rows="2" placeholder="Optional OCR 3.0 instruction, target region, or JSON schema (e.g. extract invoice_no, date, total_amount)…"></textarea>
+          </div>
+        </details>
+        <p id="doc-error" class="attachment-error" role="alert" hidden></p>
+        <div class="doc-split">
+          <div class="doc-pane doc-pane-input">
+            <div class="doc-pane-head">
+              <div class="doc-pane-actions">
+                <input type="file" id="doc-image-input" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif" hidden>
+                <button type="button" id="doc-choose-btn" class="pill-btn">Choose PDF / image</button>
+                <button type="button" id="doc-clear-btn" class="pill-btn" disabled>Clear</button>
+              </div>
+              <span id="doc-file-meta" class="muted">No page loaded</span>
+            </div>
+            <div id="doc-pdf-bar" class="doc-pdf-bar" hidden>
+              <div class="doc-pane-actions">
+                <button type="button" id="doc-prev-page" class="pill-btn" aria-label="Previous page">‹ Prev</button>
+                <span id="doc-page-indicator" class="doc-page-indicator">Page 1 / 1</span>
+                <button type="button" id="doc-next-page" class="pill-btn" aria-label="Next page">Next ›</button>
+              </div>
+              <label class="doc-check">
+                <input type="checkbox" id="doc-parse-all">
+                <span>Parse all pages</span>
+              </label>
+            </div>
+            <div id="doc-dropzone" class="doc-dropzone">
+              <p id="doc-empty-hint" class="doc-empty-hint">Drop a PDF or document image (PNG, JPEG, WebP) here — or click Choose PDF / image or paste with ⌘V</p>
+              <img id="doc-preview-img" class="doc-preview-img" alt="Uploaded document page preview" hidden>
+            </div>
+          </div>
+          <div class="doc-pane doc-pane-output">
+            <div class="doc-pane-head">
+              <div id="doc-output-tabs" class="doc-subtabs" role="tablist" aria-label="Output format view">
+                <button type="button" id="doc-out-rendered-tab" class="doc-subtab" role="tab" aria-selected="true" tabindex="0">Rendered</button>
+                <button type="button" id="doc-out-raw-tab" class="doc-subtab" role="tab" aria-selected="false" tabindex="-1">Raw</button>
+              </div>
+              <div class="doc-pane-actions">
+                <span id="doc-stats" class="muted">Ready</span>
+                <button type="button" id="doc-copy-btn" class="pill-btn" disabled>Copy</button>
+                <button type="button" id="doc-export-btn" class="pill-btn" disabled>Export</button>
+              </div>
+            </div>
+            <div class="doc-output-body">
+              <div id="doc-output-rendered" class="doc-output-rendered" role="tabpanel" aria-labelledby="doc-out-rendered-tab">
+                <p class="muted">Parsed document output will stream here.</p>
+              </div>
+              <div id="doc-output-raw" class="doc-output-raw" role="tabpanel" aria-labelledby="doc-out-raw-tab" hidden>
+                <pre tabindex="0"><code id="doc-output-raw-code"></code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Unified Models Hub Stage -->
+      <section id="model-check-stage" class="model-check-stage" role="tabpanel" aria-labelledby="tab-model-check" hidden>
+        <div class="mc-health-grid" id="mc-health-grid">
+          <div class="mc-stat-card">
+            <span class="mc-stat-label">Unified RAM</span>
+            <strong class="mc-stat-value" id="mc-stat-ram">—</strong>
+            <div class="ram-bar" aria-hidden="true"><div id="mc-ram-bar-fill" class="ram-bar-fill"></div></div>
+            <span class="mc-stat-sub" id="mc-stat-ram-sub">No model loaded</span>
+          </div>
+          <div class="mc-stat-card">
+            <span class="mc-stat-label">Models</span>
+            <strong class="mc-stat-value" id="mc-stat-models">—</strong>
+            <span class="mc-stat-sub" id="mc-stat-models-sub">Scanning…</span>
+          </div>
+          <div class="mc-stat-card">
+            <span class="mc-stat-label">MLX Runtime</span>
+            <strong class="mc-stat-value" id="mc-stat-mlx">—</strong>
+            <span class="mc-stat-sub" id="mc-stat-mlx-sub">Apple Silicon</span>
+          </div>
+          <div class="mc-stat-card">
+            <span class="mc-stat-label">HF PyTorch</span>
+            <strong class="mc-stat-value" id="mc-stat-hf">—</strong>
+            <span class="mc-stat-sub" id="mc-stat-hf-sub">Custom HF LM / VLM</span>
+          </div>
+          <div class="mc-stat-card">
+            <span class="mc-stat-label">Ollama</span>
+            <strong class="mc-stat-value" id="mc-stat-ollama">—</strong>
+            <span class="mc-stat-sub" id="mc-stat-ollama-sub">Checking 127.0.0.1:11434…</span>
+          </div>
+        </div>
+
+        <div id="models-subtabs" class="doc-subtabs models-subtabs" role="tablist" aria-label="Models sections">
+          <button type="button" id="models-tab-installed" class="doc-subtab" role="tab" aria-selected="true" tabindex="0">Installed &amp; Check</button>
+          <button type="button" id="models-tab-download" class="doc-subtab" role="tab" aria-selected="false" tabindex="-1">Download &amp; Hugging Face</button>
+        </div>
+
+        <div id="models-panel-installed" class="models-panel" role="tabpanel" aria-labelledby="models-tab-installed">
+          <div class="mc-filters">
+            <input type="search" id="mc-search" class="mc-search" placeholder="Filter by model name, architecture, or backend…" aria-label="Filter models">
+            <div class="mc-filter-chips" id="mc-filter-chips" role="group" aria-label="Filter checkpoints">
+              <button type="button" class="mc-chip" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" class="mc-chip" data-filter="ready" aria-pressed="false">Ready</button>
+              <button type="button" class="mc-chip" data-filter="vlm" aria-pressed="false">Vision</button>
+              <button type="button" class="mc-chip" data-filter="mlx" aria-pressed="false">MLX</button>
+              <button type="button" class="mc-chip" data-filter="hf" aria-pressed="false">HF</button>
+              <button type="button" class="mc-chip" data-filter="ollama" aria-pressed="false">Ollama</button>
+            </div>
+          </div>
+
+          <div tabindex="0" role="region" aria-labelledby="mc-table-caption" class="mc-table-wrapper">
+            <table class="mc-table">
+              <caption id="mc-table-caption" class="visually-hidden">Installed local LLM inspection and benchmark results</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Model</th>
+                  <th scope="col">Backend &amp; Spec</th>
+                  <th scope="col">Memory Fit</th>
+                  <th scope="col">Health</th>
+                  <th scope="col">Last Check</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="mc-table-body">
+                <tr>
+                  <td colspan="6" class="muted">Loading model inventory…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <details id="mc-test-disclosure" class="mc-test-disclosure">
+            <summary>Smoke Test &amp; Benchmark</summary>
+            <div class="mc-test-body">
+              <div class="mc-runner">
+                <label class="doc-field">
+                  <span>Prompt</span>
+                  <select id="mc-preset">
+                    <option value="sanity">Quick Sanity</option>
+                    <option value="reasoning">Reasoning &amp; Math</option>
+                    <option value="coding">Coding (Python)</option>
+                    <option value="agri">Hindi / Indian Agri</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                </label>
+                <input type="text" id="mc-prompt" class="mc-prompt-input" aria-label="Smoke test prompt" value="Reply with a single short sentence confirming you are ready.">
+                <label class="doc-field">
+                  <span>Max tokens</span>
+                  <input type="number" id="mc-tokens" value="96" min="16" max="512" step="16">
+                </label>
+                <button type="button" id="mc-run-selected" class="primary-btn">Check selected</button>
+                <button type="button" id="mc-stop-btn" class="secondary-btn" disabled>Stop</button>
+              </div>
+              <div id="mc-live-card" class="mc-live-card">
+                <div class="mc-live-head">
+                  <strong id="mc-live-status">Ready · Pick any model above and click Check to run a live smoke test.</strong>
+                  <div id="mc-live-metrics" class="mc-live-metrics"></div>
+                </div>
+                <p id="mc-error" class="attachment-error" role="alert" hidden></p>
+                <pre id="mc-live-output" class="mc-live-output" tabindex="0">Live response and benchmark metrics will stream here.</pre>
+              </div>
+            </div>
+          </details>
+
+          <details id="mc-skipped-details" class="mc-skipped" hidden>
+            <summary id="mc-skipped-summary">Skipped folders</summary>
+            <ul id="mc-skipped-list"></ul>
+          </details>
+        </div>
+
+        <div id="models-panel-download" class="models-panel models-download-panel" role="tabpanel" aria-labelledby="models-tab-download" hidden>
+          <p id="dl-status-banner" class="dl-status-banner" hidden></p>
+
+          <section class="dl-section" aria-labelledby="dl-catalog-heading">
+            <div class="dl-section-head">
+              <h2 id="dl-catalog-heading">Recommended Open Models</h2>
+              <span class="muted">Matched against your Mac's unified memory</span>
+            </div>
+            <div id="dl-catalog-grid" class="dl-catalog-grid">
+              <p class="muted">Loading recommendations…</p>
+            </div>
+          </section>
+
+          <div class="dl-two-col">
+            <section class="dl-card" aria-labelledby="dl-custom-heading">
+              <h2 id="dl-custom-heading">Custom Hugging Face Repo</h2>
+              <p class="muted">Enter any MLX or Transformers repo ID (e.g. <code>mlx-community/Qwen2.5-7B-Instruct-4bit</code> or <code>owner/repo</code>).</p>
+              <div class="dl-input-row">
+                <input type="text" id="dl-custom-repo" class="mc-search" placeholder="owner/repo" aria-label="Custom Hugging Face repository">
+                <button type="button" id="dl-custom-btn" class="primary-btn">Download</button>
+              </div>
+              <p id="dl-folder-path" class="dl-caption"></p>
+            </section>
+
+            <section class="dl-card" aria-labelledby="hf-auth-heading">
+              <h2 id="hf-auth-heading">Hugging Face Access</h2>
+              <p id="hf-status-text" class="muted">Optional · Required only for gated repositories like Llama or Gemma.</p>
+              <div class="dl-input-row">
+                <input type="password" id="hf-token-input" class="mc-search" placeholder="Paste hf_… read token" autocomplete="off" aria-label="Hugging Face access token">
+                <button type="button" id="hf-login-btn" class="secondary-btn">Verify &amp; Sign in</button>
+                <button type="button" id="hf-logout-btn" class="pill-btn" hidden>Sign out</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <div id="workspace" class="surface-slot" hidden></div>
+      <pre id="proposal" aria-label="Assistant output" tabindex="0" hidden></pre>
+    </main>
+  </div>
+
+  <!-- Settings / Local Configuration Sheet -->
+  <dialog id="settings-dialog" class="confirm-dialog settings-dialog" closedby="any" aria-labelledby="settings-title">
+    <div class="settings-header">
+      <div class="settings-header-left">
+        <h2 id="settings-title">Settings</h2>
+        <div id="settings-tabs" class="doc-subtabs settings-tabs" role="tablist" aria-label="Settings sections">
+          <button type="button" id="settings-tab-generation" class="doc-subtab" role="tab" aria-selected="true" tabindex="0">Generation</button>
+          <button type="button" id="settings-tab-local" class="doc-subtab" role="tab" aria-selected="false" tabindex="-1">Local &amp; API</button>
+        </div>
+      </div>
+      <button type="button" id="settings-close-btn" class="icon-btn" aria-label="Close settings">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6L6 18M6 6l12 12"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div id="settings-panel-generation" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-generation">
+      <div class="settings-body">
+        <p class="muted settings-panel-note">Applies to the active conversation only.</p>
+        <div class="settings-group">
+          <span class="settings-label">Assistant style</span>
+          <div id="settings-presets" class="settings-chips" role="group" aria-label="Assistant style presets">
+            <button type="button" class="mc-chip" data-preset="default" aria-pressed="false">Balanced</button>
+            <button type="button" class="mc-chip" data-preset="concise" aria-pressed="false">Concise</button>
+            <button type="button" class="mc-chip" data-preset="coder" aria-pressed="false">Rust &amp; Code</button>
+            <button type="button" class="mc-chip" data-preset="reviewer" aria-pressed="false">Reviewer</button>
+            <button type="button" class="mc-chip" data-preset="tutor" aria-pressed="false">Explainer</button>
+          </div>
+        </div>
+
+        <label class="settings-group">
+          <span class="settings-label">System prompt</span>
+          <textarea id="settings-system" class="edit-textarea" rows="3" placeholder="Optional instructions for how the model should respond…"></textarea>
+        </label>
+
+        <div class="settings-group">
+          <span class="settings-label">Reasoning / thinking mode</span>
+          <div id="settings-thinking" class="segmented-control" role="group" aria-label="Reasoning mode">
+            <button type="button" class="segmented-btn" data-thinking="auto" aria-pressed="true">Auto</button>
+            <button type="button" class="segmented-btn" data-thinking="on" aria-pressed="false">On</button>
+            <button type="button" class="segmented-btn" data-thinking="off" aria-pressed="false">Off</button>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <label class="settings-slider">
+            <span class="settings-slider-head">
+              <span class="settings-label">Temperature</span>
+              <output id="settings-temp-val" for="settings-temp">0.7</output>
+            </span>
+            <input type="range" id="settings-temp" min="0" max="2" step="0.1" value="0.7">
+          </label>
+
+          <label class="settings-slider">
+            <span class="settings-slider-head">
+              <span class="settings-label">Max tokens</span>
+              <output id="settings-tokens-val" for="settings-tokens">1024</output>
+            </span>
+            <input type="range" id="settings-tokens" min="128" max="8192" step="128" value="1024">
+          </label>
+
+          <label class="settings-slider">
+            <span class="settings-slider-head">
+              <span class="settings-label">Top-p</span>
+              <output id="settings-top-p-val" for="settings-top-p">1.0</output>
+            </span>
+            <input type="range" id="settings-top-p" min="0.1" max="1" step="0.05" value="1">
+          </label>
+
+          <label class="settings-slider">
+            <span class="settings-slider-head">
+              <span class="settings-label">Repetition penalty</span>
+              <output id="settings-rep-pen-val" for="settings-rep-pen">1.0</output>
+            </span>
+            <input type="range" id="settings-rep-pen" min="1" max="1.5" step="0.05" value="1">
+          </label>
+        </div>
+
+        <label class="settings-group">
+          <span class="settings-label">Seed (optional)</span>
+          <input type="text" id="settings-seed" class="mc-search settings-seed-input" placeholder="Blank for random, or e.g. 42" inputmode="numeric">
+        </label>
+
+        <p id="settings-privacy-note" class="settings-privacy-note">
+          100% local · Prompts and files never leave your Mac.
+        </p>
+      </div>
+
+      <div class="settings-footer">
+        <button type="button" id="settings-reset-btn" class="secondary-btn">Reset defaults</button>
+        <div class="confirm-actions">
+          <button type="button" id="settings-cancel-btn" class="confirm-cancel">Cancel</button>
+          <button type="button" id="settings-save-btn" class="confirm-ok">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="settings-panel-local" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-local" hidden>
+      <div class="settings-body">
+        <p class="muted settings-panel-note">Saved locally on this Mac and reused across restarts. CLI flags take precedence.</p>
+
+        <div class="cfg-field">
+          <div class="cfg-label-row">
+            <label class="settings-label" for="cfg-model-dir">Model download directory</label>
+            <span id="cfg-model-dir-state" class="mc-badge">—</span>
+          </div>
+          <input type="text" id="cfg-model-dir" class="mc-search cfg-input" placeholder="/Volumes/kioxia_1tb/Open_llm_models" spellcheck="false">
+        </div>
+
+        <div class="cfg-field">
+          <div class="cfg-label-row">
+            <label class="settings-label" for="cfg-existing-dir">Extra read-only models directory (optional)</label>
+            <span id="cfg-existing-dir-state" class="mc-badge">Optional</span>
+          </div>
+          <input type="text" id="cfg-existing-dir" class="mc-search cfg-input" placeholder="Leave blank if unused" spellcheck="false">
+        </div>
+
+        <div class="settings-grid">
+          <div class="cfg-field">
+            <label class="settings-label" for="cfg-python">MLX Python interpreter</label>
+            <input type="text" id="cfg-python" class="mc-search cfg-input" placeholder="python3" spellcheck="false">
+          </div>
+          <div class="cfg-field">
+            <label class="settings-label" for="cfg-hf-python">HF PyTorch Python interpreter</label>
+            <input type="text" id="cfg-hf-python" class="mc-search cfg-input" placeholder="Auto-detect" spellcheck="false">
+          </div>
+        </div>
+
+        <div class="cfg-field">
+          <label class="settings-label" for="cfg-ollama-url">Ollama server URL</label>
+          <input type="url" id="cfg-ollama-url" class="mc-search cfg-input" placeholder="http://127.0.0.1:11434" spellcheck="false">
+        </div>
+
+        <section class="cfg-api-card" aria-labelledby="cfg-api-heading">
+          <div class="cfg-api-head">
+            <h3 id="cfg-api-heading">OpenAI-Compatible Local API</h3>
+            <label class="cfg-toggle">
+              <input type="checkbox" id="cfg-openai-enabled" checked>
+              <span>Enabled</span>
+            </label>
+          </div>
+          <p class="muted">Any model loaded in the UI (MLX, HF, or Ollama) is immediately usable via <code>/v1/models</code> and <code>/v1/chat/completions</code>.</p>
+          <div class="cfg-url-row">
+            <code id="cfg-openai-url" class="cfg-url-code">http://127.0.0.1:8765/v1</code>
+            <button type="button" id="cfg-copy-url-btn" class="pill-btn">Copy URL</button>
+          </div>
+          <div class="cfg-curl-head">
+            <span class="settings-label">Example curl</span>
+            <button type="button" id="cfg-copy-curl-btn" class="pill-btn">Copy curl</button>
+          </div>
+          <pre id="cfg-curl-example" class="cfg-curl-box" tabindex="0"></pre>
+        </section>
+
+        <p id="cfg-status-msg" class="cfg-status-msg" role="status" hidden></p>
+        <p id="cfg-file-path" class="dl-caption"></p>
+      </div>
+
+      <div class="settings-footer">
+        <button type="button" id="cfg-reset-btn" class="secondary-btn">Reset defaults</button>
+        <div class="confirm-actions">
+          <button type="button" id="cfg-cancel-btn" class="confirm-cancel">Close</button>
+          <button type="button" id="cfg-save-btn" class="confirm-ok">Save configuration</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="confirm-dialog" closedby="any" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <h2 id="confirm-title">Confirm action</h2>
+    <p id="confirm-message"></p>
+    <form method="dialog" class="confirm-actions">
+      <button type="submit" value="cancel" class="confirm-cancel" autofocus>Cancel</button>
+      <button type="submit" value="confirm" class="confirm-ok">Confirm</button>
+    </form>
+  </dialog>
+
+  <dialog id="edit-dialog" class="confirm-dialog edit-dialog" closedby="any" aria-labelledby="edit-title">
+    <h2 id="edit-title">Edit message</h2>
+    <label id="edit-label" for="edit-textarea" class="edit-label">Update prompt and resend from this turn</label>
+    <textarea id="edit-textarea" class="edit-textarea" rows="4"></textarea>
+    <form method="dialog" class="confirm-actions">
+      <button type="submit" value="cancel" class="confirm-cancel">Cancel</button>
+      <button type="submit" value="confirm" class="confirm-ok">Save &amp; resend</button>
+    </form>
+  </dialog>
+
+  <div id="sr-status" class="visually-hidden" role="status" aria-live="polite"></div>
+  <script type="module" src="/src.js"></script>
+</body>
+</html>
