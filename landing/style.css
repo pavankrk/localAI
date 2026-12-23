@@ -1116,6 +1116,21 @@ a { color: inherit; }
   text-decoration: underline;
 }
 
+/* Live download stats pill */
+.download-stats-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 0.45rem;
+  padding: 0.16rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ok);
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  vertical-align: middle;
+}
+
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--border);

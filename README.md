@@ -1,5 +1,10 @@
 # Local AI — Private AI on your Mac
 
+[![Latest Release](https://img.shields.io/github/v/release/pavankrk/localAI?label=Release&color=10b981)](https://github.com/pavankrk/localAI/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/pavankrk/localAI/total?label=Downloads&color=10b981)](https://github.com/pavankrk/localAI/releases)
+[![GitHub Stars](https://img.shields.io/github/stars/pavankrk/localAI?style=flat&label=Stars)](https://github.com/pavankrk/localAI/stargazers)
+[![Platform](https://img.shields.io/badge/macOS-Apple%20Silicon%20M1--M4-18181b)](https://ailocal.co.in)
+
 **Website:** [ailocal.co.in](https://ailocal.co.in) · **Releases:** [GitHub Releases](https://github.com/pavankrk/localAI/releases) · **Release Notes:** [RELEASE_NOTES.md](RELEASE_NOTES.md) · **Issues:** [Report a bug](https://github.com/pavankrk/localAI/issues)
 
 Open-source local AI workspace for Apple Silicon Macs built in **Rust** and **Google A2UI v1.0** (`@a2ui/lit` with a custom v1.0 catalog at `https://localai.dev/a2ui/v1/catalog.json`). Run **MLX LM**, **MLX VLM**, custom **Hugging Face PyTorch** models, and **Ollama** side-by-side — prompts, images, PDFs, and chat history never leave your Mac.

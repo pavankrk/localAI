@@ -143,4 +143,52 @@
       announce("Loading demo video player.");
     });
   }
+
+  // Live GitHub release download count & latest .dmg URL (silent best-effort)
+  const dlBtn = document.getElementById("hero-download-btn");
+  const dlBadge = document.getElementById("download-stats-badge");
+  if (location.protocol !== "file:" && (dlBtn || dlBadge)) {
+    fetch("https://api.github.com/repos/pavankrk/localAI/releases", {
+      headers: { Accept: "application/vnd.github+json" },
+    })
+      .then(res => (res.ok ? res.json() : null))
+      .then(releases => {
+        if (!Array.isArray(releases) || !releases.length) return;
+        let totalDownloads = 0;
+        let latestDmgUrl = null;
+        let latestTag = null;
+        for (const release of releases) {
+          if (release.draft) continue;
+          const assets = Array.isArray(release.assets) ? release.assets : [];
+          if (!latestTag && !release.prerelease) {
+            latestTag = release.tag_name || null;
+          }
+          for (const asset of assets) {
+            if (typeof asset.download_count === "number") {
+              totalDownloads += asset.download_count;
+            }
+            if (
+              !latestDmgUrl &&
+              !release.prerelease &&
+              typeof asset.name === "string" &&
+              asset.name.toLowerCase().endsWith(".dmg") &&
+              typeof asset.browser_download_url === "string"
+            ) {
+              latestDmgUrl = asset.browser_download_url;
+            }
+          }
+        }
+        if (dlBtn && latestDmgUrl) {
+          dlBtn.href = latestDmgUrl;
+        }
+        if (dlBadge && totalDownloads > 0) {
+          const countLabel = `${totalDownloads.toLocaleString()} download${totalDownloads === 1 ? "" : "s"}`;
+          dlBadge.textContent = latestTag ? `${countLabel} · ${latestTag}` : countLabel;
+          dlBadge.hidden = false;
+        }
+      })
+      .catch(() => {
+        // Offline or rate-limited — keep static fallback cleanly
+      });
+  }
 })();
