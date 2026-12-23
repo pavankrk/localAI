@@ -1,6 +1,14 @@
 (() => {
   const storageKey = "local-ai-landing-theme";
   const statusEl = document.getElementById("landing-status");
+  const isLocalHost =
+    location.hostname === "127.0.0.1" ||
+    location.hostname === "localhost" ||
+    location.hostname === "[::1]";
+  const openLocalBtn = document.getElementById("open-local-app-btn");
+  if (openLocalBtn && isLocalHost) {
+    openLocalBtn.hidden = false;
+  }
 
   function announce(msg) {
     if (!statusEl || !msg) return;
